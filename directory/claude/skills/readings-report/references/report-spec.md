@@ -22,7 +22,7 @@ Readings are rows: a time and the data source's metric values, keyed by metric I
 | `op` | `avg` (default), `sum`, `min`, `max`, `count` (non-empty values), `count-distinct`, `first`, `last`, `median`, `pNN` (such as `p90`), `stddev`, `percent`, `share` |
 | `percent` | Share (0-100) of the metric's readings meeting `where`: `{"metric": "40073", "op": "percent", "where": {"op": "=", "value": "Reject"}}` |
 | `share` | Share (0-100) of the metric's **sum** on readings where another metric meets `where`, for rates weighted by units or minutes: `{"metric": "86", "op": "share", "where": {"metric": "57834", "op": "=", "value": "Fail"}}` (units that failed). One reading can carry many units, so prefer `share` over `percent` for unit rates. |
-| `groupBy` | `device` or a metric ID (such as a grade or product). With a time interval, groups become columns (`"pivot": false` keeps them as rows). |
+| `groupBy` | `device`, a metric ID (such as a grade or product), or a part of the site time: `hour-of-day` (every 14:00 hour together, whatever the date) or `day-of-week` (Monday first). With a time interval, groups become columns (`"pivot": false` keeps them as rows). |
 | `filters` | All must match. `op`: `=`, `!=`, `in`/`not-in` (array value), `>`, `>=`, `<`, `<=` (numbers), `contains`, `empty`, `not-empty`. `metric: "device"` filters by data source ID. |
 | `from` / `to` | Site-time limits within the dataset (`to` excluded). A report sets them from its range. |
 

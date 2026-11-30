@@ -13,6 +13,22 @@ export const MAX_BUCKETS = 20000;
 // "share" is the share of a metric's sum on readings where another metric meets `where`
 // (fail rate weighted by units, running share weighted by duration).
 export const OPS = ["avg", "sum", "min", "max", "count", "count-distinct", "first", "last", "median", "stddev", "percent", "share"];
+// Grouping by a part of the reading's time instead of a metric: every Monday together, every
+// 14:00 hour together, whatever the date.
+export const TIME_PARTS = { "hour-of-day": "hour of day", "day-of-week": "day of week" };
+var WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+function timePart(t, part) {
+  var d = new Date(t);
+  if (part === "day-of-week") return WEEKDAYS[(d.getUTCDay() + 6) % 7];
+  var h = d.getUTCHours();
+  return (h < 10 ? "0" : "") + h + ":00";
+}
+// Weekdays sort Monday first; everything else by its text.
+function groupOrder(x, y) {
+  var a = WEEKDAYS.indexOf(x), b = WEEKDAYS.indexOf(y);
+  if (a >= 0 && b >= 0) return a - b;
+  return x < y ? -1 : x > y ? 1 : 0;
+}
 export const FILTER_OPS = ["=", "!=", ">", ">=", "<", "<=", "in", "not-in", "contains", "empty", "not-empty"];
 
 export function isOp(op) {
@@ -154,7 +170,7 @@ function result(a) {
 
 export function metricIds(query) {
   var ids = [];
-  var push = function (m) { if (m && m !== "*" && m !== "device" && ids.indexOf(m) < 0) ids.push(m); };
+  var push = function (m) { if (m && m !== "*" && m !== "device" && !TIME_PARTS[m] && ids.indexOf(m) < 0) ids.push(m); };
   (query.measures || []).forEach(function (m) { push(m.metric); if (m.where) push(m.where.metric); });
   (query.filters || []).forEach(function (f) { push(f.metric); });
   push(query.groupBy);
@@ -207,7 +223,7 @@ export function checkQuery(query, metrics) {
     limit: query.limit == null ? null : Number(query.limit),
   };
   if (out.from !== null && !isFinite(out.from) || out.to !== null && !isFinite(out.to)) throw new Error("from/to must be site-local dates like 2026-09-01 or 2026-09-01T06:00");
-  if (out.groupBy !== null && (typeof out.groupBy !== "string" || out.groupBy === "*" || !known(out.groupBy))) throw new Error("groupBy must be device or a metric ID");
+  if (out.groupBy !== null && (typeof out.groupBy !== "string" || out.groupBy === "*" || !(TIME_PARTS[out.groupBy] || known(out.groupBy)))) throw new Error("groupBy must be device, hour-of-day, day-of-week or a metric ID");
   if (out.limit !== null && !(out.limit >= 1 && out.limit <= 100000 && out.limit % 1 === 0)) throw new Error("limit must be 1-100000");
   if (out.sort && (typeof out.sort.by !== "string" || ["asc", "desc", undefined].indexOf(out.sort.dir) < 0)) throw new Error('sort is {"by": column, "dir": "asc"|"desc"}');
   return out;
@@ -238,7 +254,7 @@ export function runQuery(data, query) {
       matched++;
       var b = timeCol ? bucketStart(t, q.interval) : 0;
       var gv = q.groupBy === null || q.groupBy === "device" || !cols[q.groupBy] ? null : cols[q.groupBy][i];
-      var g = q.groupBy === null ? "" : q.groupBy === "device" ? label : gv === null || gv === undefined || gv === "" ? "(none)" : String(gv);
+      var g = q.groupBy === null ? "" : TIME_PARTS[q.groupBy] ? timePart(t, q.groupBy) : q.groupBy === "device" ? label : gv === null || gv === undefined || gv === "" ? "(none)" : String(gv);
       var key = b + "\u0000" + g;
       var row = groups[key];
       if (!row) {
@@ -256,12 +272,12 @@ export function runQuery(data, query) {
   var long = order.map(function (k) {
     var r = groups[k];
     return { b: r.b, g: r.g, v: r.acc.map(result) };
-  }).sort(function (x, y) { return x.b - y.b || (x.g < y.g ? -1 : x.g > y.g ? 1 : 0); });
+  }).sort(function (x, y) { return x.b - y.b || groupOrder(x.g, y.g); });
   var columns, rows;
   if (q.groupBy !== null && q.pivot && timeCol) {
     var gs = [];
     long.forEach(function (r) { if (gs.indexOf(r.g) < 0) gs.push(r.g); });
-    gs.sort();
+    gs.sort(groupOrder);
     if (gs.length > 50) throw new Error("More than 50 groups; filter or set pivot false");
     columns = [timeCol];
     gs.forEach(function (g) { q.measures.forEach(function (m) { columns.push(q.measures.length > 1 ? g + " · " + m.label : g); }); });
@@ -277,7 +293,7 @@ export function runQuery(data, query) {
       return row;
     });
   } else {
-    columns = [].concat(timeCol ? [timeCol] : [], q.groupBy !== null ? [q.groupBy === "device" ? "device" : (data.metrics && data.metrics[q.groupBy] && data.metrics[q.groupBy].name) || q.groupBy] : [], q.measures.map(function (m) { return m.label; }));
+    columns = [].concat(timeCol ? [timeCol] : [], q.groupBy !== null ? [q.groupBy === "device" ? "device" : TIME_PARTS[q.groupBy] || (data.metrics && data.metrics[q.groupBy] && data.metrics[q.groupBy].name) || q.groupBy] : [], q.measures.map(function (m) { return m.label; }));
     if (timeCol && q.interval !== "raw" && q.groupBy === null) {
       var at = {};
       long.forEach(function (r) { at[r.b] = r; });

@@ -1,14 +1,13 @@
 {
   "schemaVersion": 1,
-  "version": "0.3.51-preview.46",
+  "version": "0.3.51-preview.47",
   "channel": "preview",
   "audience": "public",
   "updateChecks": true,
   "updateNotes": [
-    "Camera network history: see when each camera was on Wi-Fi, cellular or LAN over the last week, how often and how long it falls back to cellular, and its Wi-Fi signal now, for one camera or a whole site (internal preview skill).",
-    "Camera settings from chat: set autofocus or a fixed focus on Vision cameras (internal preview skill; autofocus needs a newer Vision app)."
+    "Camera settings from chat: on band saws, set whether board photos follow the count zone, so a pallet pulled toward the operator or turned over is not photographed twice (internal preview skill; needs Vision app 1032)."
   ],
-  "sourceCommit": "b072164afc356f1c93910a99e2089ab01c0c4208",
+  "sourceCommit": "76cbd1b7a3fc4dfa9c4d019e8636d1df53bb4d5f",
   "sourceDirty": false,
   "plugin": "zira-vision",
   "tools": [

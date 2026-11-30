@@ -53,6 +53,7 @@ The standalone legacy health-report skill archive is a CLI-only artifact, not th
 | `defects.mjs` | `find_defects` |
 | Inspect Nail Images `runtime.mjs` and packaged Python analyses | `nail_images` |
 | `vision-config.mjs` (configure-vision-camera, internal builds) | `vision_config` |
+| `network-history.mjs` (diagnose-camera-network, internal builds) | `camera_network` |
 
 Call a tool with `command: "help"` for its options. For preference updates, pass the JSON patch
 as the tool's `input` object, not a shell heredoc. For `health_report` discovery, use

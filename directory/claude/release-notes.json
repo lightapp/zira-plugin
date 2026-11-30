@@ -1,6 +1,7 @@
 {
-  "version": "0.3.51-preview.45",
+  "version": "0.3.51-preview.46",
   "notes": [
-    "Readings reports: group readings by hour of day or by day of week, for questions such as which hour of the day has the most rejects."
+    "Camera network history: see when each camera was on Wi-Fi, cellular or LAN over the last week, how often and how long it falls back to cellular, and its Wi-Fi signal now, for one camera or a whole site (internal preview skill).",
+    "Camera settings from chat: set autofocus or a fixed focus on Vision cameras (internal preview skill; autofocus needs a newer Vision app)."
   ]
 }

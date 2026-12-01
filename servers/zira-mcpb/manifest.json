@@ -1,0 +1,21 @@
+{
+  "manifest_version": "0.3",
+  "name": "zira",
+  "display_name": "Zira",
+  "version": "1.0.0",
+  "description": "Zira's local tools. Starts with the computer's Node.js 20+ or, when there is none, a pinned official Node.js that Zira downloads once (runtime/zira-node.sh, runtime/zira-node.ps1).",
+  "author": { "name": "Zira", "url": "https://zira.us" },
+  "server": {
+    "type": "binary",
+    "entry_point": "README.md",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/../../scripts/mcp-server.mjs"],
+      "platform_overrides": {
+        "darwin": { "command": "/bin/sh", "args": ["${__dirname}/../../runtime/zira-node.sh", "${__dirname}/../../scripts/mcp-server.mjs"] },
+        "linux": { "command": "/bin/sh", "args": ["${__dirname}/../../runtime/zira-node.sh", "${__dirname}/../../scripts/mcp-server.mjs"] },
+        "win32": { "command": "powershell.exe", "args": ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "${__dirname}/../../runtime/zira-node.ps1", "${__dirname}/../../scripts/mcp-server.mjs"] }
+      }
+    }
+  }
+}

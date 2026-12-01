@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/session-start.mjs\" || cat \"${CLAUDE_PLUGIN_ROOT}/hooks/needs-node.json\"",
+            "command": "/bin/sh \"${CLAUDE_PLUGIN_ROOT}/runtime/zira-node.sh\" --no-download \"${CLAUDE_PLUGIN_ROOT}/scripts/session-start.mjs\" || cat \"${CLAUDE_PLUGIN_ROOT}/hooks/needs-node.json\"",
             "timeout": 10
           }
         ]

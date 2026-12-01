@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "version": "0.3.51-preview.47",
+  "version": "0.3.51-preview.48",
   "channel": "preview",
   "audience": "public",
   "updateChecks": true,
   "updateNotes": [
-    "Camera settings from chat: on band saws, set whether board photos follow the count zone, so a pallet pulled toward the operator or turned over is not photographed twice (internal preview skill; needs Vision app 1032)."
+    "Claude Code: install Zira with two lines and nothing to install first. Claude Code downloads Zira itself, and Zira brings its own Node.js when the computer has none."
   ],
-  "sourceCommit": "76cbd1b7a3fc4dfa9c4d019e8636d1df53bb4d5f",
+  "sourceCommit": "5d068f984074a47933623b240e527c84e2be4afb",
   "sourceDirty": false,
   "plugin": "zira",
   "tools": [

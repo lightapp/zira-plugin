@@ -15,6 +15,10 @@ import { buildInfo } from './build-info.mjs';
 import { checkForUpdate, compareVersions, eligible, validateRelease } from './plugin-updates.mjs';
 
 const REPOSITORY = new URL('https://github.com/lightapp/zira-plugin').pathname.slice(1);
+// Zira's hosted Claude Code marketplace (written by publish-public.mjs on the public `claude` branch,
+// served at help.zira.us). An installation from either address is updated through Claude Code.
+export const MARKETPLACE_URLS = ['https://help.zira.us/ai-plugins/marketplace.json',
+  `https://raw.githubusercontent.com/${REPOSITORY}/claude/marketplace.json`];
 const MAX_ZIP = 60 * 1024 * 1024, MAX_FILES = 6000, MAX_BYTES = 250 * 1024 * 1024;
 const DAY = 24 * 60 * 60 * 1000;
 const IDENTITY = ['version', 'audience', 'channel', 'sourceCommit', 'sourceDirty', 'releaseApproved'];
@@ -141,6 +145,14 @@ export function target({ info = buildInfo(), env = process.env } = {}) {
   if (!eligible(info)) return no('not a public release');
   if (!env.CLAUDE_PLUGIN_ROOT && !env.CLAUDE_CODE_ENTRYPOINT && !env.CLAUDECODE) return no('not Claude Code');
   const market = readJson(path.join(configDir(env), 'plugins', 'known_marketplaces.json'))?.zira;
+  // Installed from Zira's hosted marketplace (archive source, no Git or ZIP folder): Claude Code
+  // downloads the release itself, so updating is its marketplace and plugin update.
+  if (market?.source?.source === 'url' && MARKETPLACE_URLS.includes(market.source.url)) {
+    if (!installed(env, 'zira')) return no('zira is not installed from this source');
+    const binary = claudeBinary(env);
+    if (!binary) return no('the claude command was not found');
+    return { managed: true, kind: 'url', binary, plugins: ['zira', ...(installed(env, 'zira-vision') ? ['zira-vision'] : [])] };
+  }
   const source = market?.source?.source === 'directory' && typeof market.source.path === 'string' ? market.source.path : null;
   if (!source || !path.isAbsolute(source)) return no('installed from another kind of source');
   const sourceInfo = readJson(path.join(source, 'build.json'));
@@ -214,6 +226,23 @@ export async function selfUpdate({ info = buildInfo(), env = process.env, fetchI
   } catch { return { status: 'busy' }; }
 
   const { source, binary, plugins } = where;
+  if (where.kind === 'url') {
+    const base = { from: info.version, to: update.latestVersion, at: new Date(now).toISOString(), notes: update.notes };
+    try {
+      await runCommand(binary, ['plugin', 'marketplace', 'update', 'zira'], env);
+      for (const name of plugins) await runCommand(binary, ['plugin', 'update', `${name}@zira`], env);
+      for (const name of plugins)
+        if (!installed(env, name)?.some(entry => entry.version === update.latestVersion))
+          throw new Error(`${name} is not at ${update.latestVersion} after the host update`);
+      const outcome = { status: 'updated', ...base, plugins, announced: false };
+      await record(dir, outcome);
+      return outcome;
+    } catch (error) {
+      const outcome = { status: 'failed', ...base, error: String(error.message).slice(0, 300) };
+      await record(dir, outcome).catch(() => {});
+      return outcome;
+    } finally { await fs.rm(lock, { force: true }).catch(() => {}); }
+  }
   const staging = `${source}.staging`, previous = `${source}.previous`;
   const base = { from: info.version, to: update.latestVersion, at: new Date(now).toISOString(), notes: update.notes };
   let swapped = false;

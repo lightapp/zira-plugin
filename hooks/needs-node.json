@@ -1,7 +1,7 @@
 {
-  "systemMessage": "Zira needs one more thing before it can work: a free helper program called Node.js. Say \"set up Zira\" and Claude will set it up with you. No typing commands.",
+  "systemMessage": "Zira is getting ready for its first use (a one-time download of its helper). If Zira does not answer in this session, start a new session in a minute.",
   "hookSpecificOutput": {
     "hookEventName": "SessionStart",
-    "additionalContext": "Node.js is not installed on this computer (or could not start), so the Zira plugin's tools are unavailable in this session. When the user says \"set up Zira\" or asks for anything Zira, use the zira:getting-started skill and follow its setup guide (references/setup-help.md) to install Node.js with them first, in plain words. Do not click through Zira in a web browser as a substitute unless the user asks for that."
+    "additionalContext": "Zira's helper runtime (Node.js) was not on this computer when the session started. Zira's own MCP server downloads a pinned official Node.js once, on its first start, so the Zira tools may already work in this session: try them first. If they are unavailable, tell the user in plain words to start a new session in a minute and say \"Help me get started with Zira\"; if it still fails, use the zira:getting-started skill and its setup guide (references/setup-help.md). Do not click through Zira in a web browser as a substitute unless the user asks for that."
   }
 }

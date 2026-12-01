@@ -1,0 +1,4 @@
+#!/bin/sh
+# Lets skills run `node …` in Claude Code on a computer without Node.js (Claude Code puts a
+# plugin's bin/ on the Bash PATH). Uses the computer's Node.js 20+ when there is one.
+exec /bin/sh "$(dirname -- "$0")/../runtime/zira-node.sh" "$@"

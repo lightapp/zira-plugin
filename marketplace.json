@@ -1,0 +1,22 @@
+{
+  "name": "zira",
+  "owner": {
+    "name": "Zira",
+    "url": "https://zira.us"
+  },
+  "metadata": {
+    "description": "Zira for Claude Code: run Zira from your AI chat.",
+    "version": "0.3.51-preview.50"
+  },
+  "plugins": [
+    {
+      "name": "zira",
+      "description": "Ask about your sites, cameras and production; build reports and dashboards, manage tasks and forms.",
+      "source": {
+        "source": "archive",
+        "url": "https://codeload.github.com/lightapp/zira-plugin/zip/refs/tags/v0.3.51-preview.50",
+        "sha256": "c6b0d163cfccadc524f5d1c78047f9ccdbd65a9f2f17642cb8e5348b5f240c03"
+      }
+    }
+  ]
+}

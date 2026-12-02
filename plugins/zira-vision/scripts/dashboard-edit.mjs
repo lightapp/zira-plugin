@@ -204,9 +204,15 @@ export function editWidget(widget, change, { dashboard, siteDashboardIds, siteDe
 }
 
 // The shortcuts of a shortcut card in order: what each one shows and opens.
+// Link targets Zira's shortcut editor offers, by call-to-action entity type.
+const SHORTCUT_TARGETS = { "19": "dashboardId", "6": "url", "20": "formId", "21": "documentId" };
+// Plugin sign-in may save only cards whose links open dashboards or web pages (platform widgetScope.ts).
+const PLUGIN_SAVED_TARGETS = new Set(["19", "6"]);
 export const shortcutView = widget => (widget.components ?? []).map((c, index) => {
-  const cta = c.arguments?.[0]?.cta;
-  return { index, displayText: cta?.displayText ?? null, opens: String(cta?.entityType?.id) === "19" ? { dashboardId: String(cta.entity) } : { url: cta?.entity ?? null } };
+  const cta = c.arguments?.[0]?.cta, type = String(cta?.entityType?.id ?? "");
+  const key = SHORTCUT_TARGETS[type];
+  return { index, displayText: cta?.displayText ?? null,
+    opens: key ? { [key]: key === "url" ? cta?.entity ?? null : String(cta?.entity) } : { entityType: type || null, entity: cta?.entity ?? null } };
 });
 
 // A shortcut card's complete new list: shortcutList names every shortcut in its new order, an existing
@@ -286,6 +292,10 @@ export function widgetBody(edited) {
 }
 function widgetBodyOf(edited) {
   const type = String(edited.type?.id ?? "");
+  if (type === "7") {
+    const other = shortcutView(edited).filter(v => !PLUGIN_SAVED_TARGETS.has(String(edited.components[v.index]?.arguments?.[0]?.cta?.entityType?.id)));
+    if (other.length) return { skip: `This shortcut card has ${other.map(v => `"${v.displayText}" (${Object.entries(v.opens).map(([k, x]) => `${k} ${x}`).join(" ")})`).join(", ")}. Zira's plugin access saves shortcut cards only when every link opens a dashboard or a web page, so it refuses any save of this card (HTTP 400), even one that leaves those links as they are. Edit this card in Zira's dashboard editor, or wait for a platform change that admits form and document links.` };
+  }
   if (ROUND_TRIP.has(type)) {
     const body = {};
     for (const k of ["name", "description", "type", "overrideDisplayRange", "overrideDisplayInterval", "displayRangeOffset", "uiSettings", "components"])

@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "version": "0.3.51-preview.49",
+  "version": "0.3.51-preview.50",
   "channel": "preview",
   "audience": "public",
   "updateChecks": true,
   "updateNotes": [
-    "Dashboards from chat: add, reorder or remove links on an existing shortcut card, while every other link stays exactly as it is."
+    "Dashboards from chat: a shortcut card with a form or document link now says up front that it is edited in Zira's dashboard editor, instead of failing when saved."
   ],
-  "sourceCommit": "c29f9d6f8d3b3da18fee594f178ed784b6e709d2",
+  "sourceCommit": "899171f50b14141e39b7be271f7b07f3eb56d88d",
   "sourceDirty": false,
   "plugin": "zira",
   "tools": [

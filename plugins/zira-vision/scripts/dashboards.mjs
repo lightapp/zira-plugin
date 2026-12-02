@@ -75,8 +75,13 @@ edit previews field-level changes from a spec and --apply saves each changed obj
 dashboard back and checks only the intended fields changed. Spec: {"version":1,
  "dashboard":{name,description,isShared,isLocked,isPrivate,lazyLoading,range,interval},
  "widgets":[{widgetId,name?,description?,filterTargets?:[widgetId],shortcuts?:[{index,dashboardId,displayText?}],
+   shortcutList?:[{index,dashboardId?,displayText?,newTab?} | {dashboardId|url,displayText,newTab?}],removeShortcuts?:[index],
    deviceId?,rotation?,primaryMetric?}],
  "layout":{"lg":[{i,x,y,w,h}],"md":[…],"sm":[…],"xs":[…]}, "copyLayout":{"from":"lg","to":["md","sm","xs"]}}.
+shortcuts retargets links of a shortcut card in place. shortcutList is the card's complete new list in
+order: an existing link by its current index (optionally retargeted or renamed), a new one by dashboardId
+(this site) or url with displayText; every current link must be listed or named in removeShortcuts. At most
+20 links. The preview shows the links before and after.
 site-settings previews (--apply sets) the site's day start (minutes after midnight) and first day of
 week; these are site settings shared by every dashboard. Dashboard settings, site settings, shortcut,
 camera and live-count widgets and list-valued filters need ${PLATFORM_CHANGE} deployed for plugin sign-in;

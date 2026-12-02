@@ -51,7 +51,7 @@ const kindOf = w => KINDS[typeOf(w)] ?? w?.type?.name ?? `type ${typeOf(w)}`;
 const argsOf = w => (w?.components ?? []).flatMap(c => c.arguments ?? []);
 const settingsOf = w => w?.components?.[0]?.arguments?.[0]?.nextGenWidgetSettings;
 const describeWrite = w => ({ kind: w.kind, target: w.target, ...(w.widget ? { widget: w.widget, widgetType: w.widgetType } : {}),
-  ...(w.diff ? { changes: w.diff } : {}), ...(w.changes ? { changes: w.changes } : {}),
+  ...(w.diff ? { changes: w.diff } : {}), ...(w.changes ? { changes: w.changes } : {}), ...(w.shortcuts ? { shortcuts: w.shortcuts } : {}),
   ...(w.dropped ? { droppedStaleRows: w.dropped } : {}), ...(w.unplaced ? { unplaced: w.unplaced } : {}), ...(w.overlapping ? { overlapping: w.overlapping } : {}),
   ...(w.needsPlatform ? { needsPlatform: PLATFORM_CHANGE } : {}) });
 const platformFirst = writes => writes.sort((a, b) => Number(!a.needsPlatform) - Number(!b.needsPlatform) ||
@@ -576,7 +576,7 @@ async function planSite({ call, profile, plan, entry, shared, skipPlatform }) {
   } else {
     const spec = resolveEditSpec(plan.change.edit, dashboard);
     const needsDevices = (spec.widgets ?? []).some(w => w.deviceId !== undefined);
-    const needsDashboards = (spec.widgets ?? []).some(w => w.shortcuts) || spec.dashboard?.name !== undefined;
+    const needsDashboards = (spec.widgets ?? []).some(w => w.shortcuts || w.shortcutList) || spec.dashboard?.name !== undefined;
     const siteDashboards = needsDashboards ? await siteDashboardList(call, site) : [];
     const siteDeviceIds = needsDevices ? new Set((await siteDataSources(call, site)).map(d => String(d.id))) : new Set();
     planned = planEdit({ spec, dashboard, siteDashboards, siteDeviceIds });

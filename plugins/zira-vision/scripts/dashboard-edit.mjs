@@ -33,8 +33,8 @@ export const KINDS = { "6": "header", "15": "chart", "17": "readings", "18": "ai
 const GUARDED = new Set(["6", "15", "17", "20"]);
 const ROUND_TRIP = new Set(["7", "19", "21", "22"]);
 const DASHBOARD_KEYS = ["name", "description", "isShared", "isLocked", "isPrivate", "lazyLoading", "range", "interval"];
-const WIDGET_KEYS = ["widgetId", "name", "description", "filterTargets", "shortcuts", "deviceId", "rotation", "primaryMetric"];
-const FIELD_TYPES = { filterTargets: ["20"], shortcuts: ["7"], deviceId: ["21", "22"], rotation: ["21"], primaryMetric: ["22"] };
+const WIDGET_KEYS = ["widgetId", "name", "description", "filterTargets", "shortcuts", "shortcutList", "removeShortcuts", "deviceId", "rotation", "primaryMetric"];
+const FIELD_TYPES = { filterTargets: ["20"], shortcuts: ["7"], shortcutList: ["7"], removeShortcuts: ["7"], deviceId: ["21", "22"], rotation: ["21"], primaryMetric: ["22"] };
 export const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
@@ -186,6 +186,10 @@ export function editWidget(widget, change, { dashboard, siteDashboardIds, siteDe
       if (sc.displayText !== undefined) { const t = text(sc.displayText, 200); assert(t, "displayText must be non-empty"); cta.displayText = t; }
     }
   }
+  if (change.shortcutList !== undefined || change.removeShortcuts !== undefined) {
+    assert(change.shortcuts === undefined, `Widget ${widget.id}: give either shortcuts (retarget in place) or shortcutList, not both`);
+    edited.components = shortcutListParts(widget, change, siteDashboardIds);
+  }
   if (change.deviceId !== undefined) {
     assert(obj(s), `Widget ${widget.id} has no settings to change`);
     assert(siteDeviceIds.has(String(change.deviceId)), `Data source ${change.deviceId} is not at this site`);
@@ -197,6 +201,77 @@ export function editWidget(widget, change, { dashboard, siteDashboardIds, siteDe
     s.primaryMetric = change.primaryMetric;
   }
   return edited;
+}
+
+// The shortcuts of a shortcut card in order: what each one shows and opens.
+export const shortcutView = widget => (widget.components ?? []).map((c, index) => {
+  const cta = c.arguments?.[0]?.cta;
+  return { index, displayText: cta?.displayText ?? null, opens: String(cta?.entityType?.id) === "19" ? { dashboardId: String(cta.entity) } : { url: cta?.entity ?? null } };
+});
+
+// A shortcut card's complete new list: shortcutList names every shortcut in its new order, an existing
+// one by its current index (optionally retargeted), a new one by dashboardId or url with displayText.
+// Every current shortcut must be listed or named in removeShortcuts, so none is dropped by mistake.
+// Zira saves a card's parts by position, so the parts are renumbered 1..n and sent without their IDs.
+export const SHORTCUT_MAX = 20;
+function shortcutListParts(widget, change, siteDashboardIds) {
+  const current = widget.components ?? [];
+  const remove = change.removeShortcuts ?? [];
+  const list = change.shortcutList ?? current.map((_, index) => ({ index })).filter(e => !remove.includes(e.index));
+  assert(Array.isArray(list) && list.length >= 1, "shortcutList must list at least one shortcut");
+  assert(list.length <= SHORTCUT_MAX, `A shortcut card holds at most ${SHORTCUT_MAX} shortcuts (shortcutList has ${list.length})`);
+  assert(Array.isArray(remove) && remove.every(i => Number.isInteger(i) && i >= 0 && i < current.length),
+    `removeShortcuts must list current shortcut indexes of widget ${widget.id} (0–${current.length - 1})`);
+  const listed = new Set();
+  const firstFilters = current[0]?.arguments?.[0]?.filters ?? null;
+  const parts = list.map((entry, n) => {
+    fields(entry, ["index", "dashboardId", "url", "displayText", "newTab"], `shortcutList[${n}]`);
+    let part;
+    if (entry.index !== undefined) {
+      assert(Number.isInteger(entry.index) && entry.index >= 0 && entry.index < current.length, `Shortcut index ${entry.index} is not a shortcut of widget ${widget.id} (0–${current.length - 1})`);
+      assert(!listed.has(entry.index), `Shortcut index ${entry.index} is listed twice in shortcutList`);
+      assert(!remove.includes(entry.index), `Shortcut index ${entry.index} is both listed and in removeShortcuts`);
+      listed.add(entry.index);
+      part = structuredClone(current[entry.index]);
+      const cta = part.arguments?.[0]?.cta;
+      assert(obj(cta), `Shortcut ${entry.index} of widget ${widget.id} has no link`);
+      assert(entry.url === undefined, `shortcutList[${n}]: url is only for new shortcuts; an existing one can be retargeted to a dashboardId`);
+      if (entry.dashboardId !== undefined) {
+        assert(String(cta.entityType?.id) === "19", `Shortcut ${entry.index} of widget ${widget.id} does not open a dashboard`);
+        cta.entity = String(entry.dashboardId);
+      }
+    } else {
+      assert((entry.dashboardId !== undefined) !== (entry.url !== undefined), `shortcutList[${n}]: a new shortcut needs exactly one of dashboardId or url (or index for an existing one)`);
+      assert(typeof entry.displayText === "string", `shortcutList[${n}]: a new shortcut needs displayText`);
+      if (entry.url !== undefined) {
+        let url; try { url = new URL(text(entry.url, 2000)); } catch { throw new Error(`shortcutList[${n}]: invalid url`); }
+        assert(["https:", "http:"].includes(url.protocol) && !url.username && !url.password, `shortcutList[${n}]: url must be HTTP(S) without credentials`);
+      }
+      // A new shortcut is shaped like the card's first one, so the read-back compares like with like.
+      const isDash = entry.dashboardId !== undefined;
+      part = structuredClone(current[0]);
+      part.arguments = [part.arguments[0]];
+      part.arguments[0].cta = { ...part.arguments[0].cta, entityType: { id: isDash ? "19" : "6", name: isDash ? "Dashboard" : "Link" },
+        entity: isDash ? String(entry.dashboardId) : entry.url, actionType: { id: "1", name: "Open" }, displayText: "", displayMode: null, properties: null };
+    }
+    const cta = part.arguments[0].cta;
+    if (String(cta.entityType?.id) === "19" && (entry.index === undefined || entry.dashboardId !== undefined))
+      assert(id(String(cta.entity)) && siteDashboardIds.has(String(cta.entity)), `Shortcut target ${cta.entity} is not a dashboard of this site`);
+    if (entry.displayText !== undefined) { const t = text(entry.displayText, 200); assert(t, `shortcutList[${n}]: displayText must be non-empty`); cta.displayText = t; }
+    if (entry.newTab !== undefined) { assert(typeof entry.newTab === "boolean", `shortcutList[${n}]: newTab must be true or false`); cta.displayMode = entry.newTab ? { id: "1" } : null; }
+    return part;
+  });
+  const missing = current.map((_, i) => i).filter(i => !listed.has(i) && !remove.includes(i));
+  assert(!missing.length, `Shortcut(s) ${missing.join(", ")} of widget ${widget.id} are neither in shortcutList nor in removeShortcuts; list every shortcut to keep (by index) or remove it explicitly`);
+  // Zira web reads the card's header switch from its first part: a different first part takes it over.
+  // Every other existing part keeps its own settings; a new part has none.
+  parts.forEach((p, n) => {
+    p.placementIndex = n + 1;
+    delete p.id; delete p.arguments[0].id;
+    if (n === 0) p.arguments[0].filters = firstFilters;
+    else if (list[n].index === undefined) p.arguments[0].filters = null;
+  });
+  return parts;
 }
 
 // Conditions with a list value (filterValue: ["Table 1"]) pass the agent widget guard only with the
@@ -370,6 +445,7 @@ export function planEdit({ spec, dashboard, siteDashboards = [], siteDeviceIds =
     if (built.skip) { skipped.push({ widgetId: String(widget.id), widget: widget.name, reason: built.skip }); continue; }
     writes.push({ kind: "widget", target: String(widget.id), widget: String(edited.name ?? ""), widgetType: KINDS[type] ?? widget.type?.name ?? type,
       method: "PUT", path: `/dashboards/widgets/${widget.id}`, body: built.body, diff, expected: normalizeWidget(edited), widgetTypeId: type,
+      ...(type === "7" ? { shortcuts: { before: shortcutView(widget), after: shortcutView(edited) } } : {}),
       ...(built.needsPlatform ? { needsPlatform: true } : {}) });
   }
   if (spec.layout || spec.copyLayout) {
@@ -429,7 +505,7 @@ export async function runWrites(call, writes, { progress = async () => {} } = {}
 }
 
 const describeWrite = w => ({ kind: w.kind, target: w.target, ...(w.widget ? { widget: w.widget, widgetType: w.widgetType } : {}),
-  ...(w.diff ? { changes: w.diff } : {}), ...(w.changes ? { changes: w.changes } : {}),
+  ...(w.diff ? { changes: w.diff } : {}), ...(w.changes ? { changes: w.changes } : {}), ...(w.shortcuts ? { shortcuts: w.shortcuts } : {}),
   ...(w.dropped ? { droppedStaleRows: w.dropped } : {}), ...(w.unplaced ? { unplaced: w.unplaced } : {}), ...(w.overlapping ? { overlapping: w.overlapping } : {}),
   ...(w.needsPlatform ? { needsPlatform: PLATFORM_CHANGE } : {}) });
 
@@ -482,7 +558,7 @@ export async function editDashboard({ call, profile = "prod", companyId, siteId,
   const dashboard = await loadDashboard(call, site, dashboardId);
   validateEditSpec(spec);
   const needsDevices = (spec.widgets ?? []).some(w => w.deviceId !== undefined);
-  const needsDashboards = (spec.widgets ?? []).some(w => w.shortcuts) || spec.dashboard?.name !== undefined;
+  const needsDashboards = (spec.widgets ?? []).some(w => w.shortcuts || w.shortcutList) || spec.dashboard?.name !== undefined;
   const siteDashboards = needsDashboards ? await siteDashboardList(call, site) : [];
   // A company-level dashboard's tiles use its own attached data sources, which may be on any site of the company.
   const siteDeviceIds = !needsDevices ? new Set() : site.kind === "company" ? new Set((dashboard.devices ?? []).map(d => String(d.id)))

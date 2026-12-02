@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "version": "0.3.51-preview.48",
+  "version": "0.3.51-preview.49",
   "channel": "preview",
   "audience": "public",
   "updateChecks": true,
   "updateNotes": [
-    "Claude Code: install Zira with two lines and nothing to install first. Claude Code downloads Zira itself, and Zira brings its own Node.js when the computer has none."
+    "Dashboards from chat: add, reorder or remove links on an existing shortcut card, while every other link stays exactly as it is."
   ],
-  "sourceCommit": "5d068f984074a47933623b240e527c84e2be4afb",
+  "sourceCommit": "c29f9d6f8d3b3da18fee594f178ed784b6e709d2",
   "sourceDirty": false,
   "plugin": "zira-vision",
   "tools": [

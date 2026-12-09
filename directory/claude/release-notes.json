@@ -1,6 +1,6 @@
 {
-  "version": "0.3.51-preview.50",
+  "version": "0.3.51-preview.51",
   "notes": [
-    "Dashboards from chat: a shortcut card with a form or document link now says up front that it is edited in Zira's dashboard editor, instead of failing when saved."
+    "Dashboards from chat: formulas in new widgets now use readable names such as Units_SUM_Repair, so they are easy to follow when you open the widget in Zira's editor. Copied dashboards keep their AI Insight sources."
   ]
 }

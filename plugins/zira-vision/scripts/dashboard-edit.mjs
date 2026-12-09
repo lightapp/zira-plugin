@@ -33,8 +33,12 @@ export const KINDS = { "6": "header", "15": "chart", "17": "readings", "18": "ai
 const GUARDED = new Set(["6", "15", "17", "20"]);
 const ROUND_TRIP = new Set(["7", "19", "21", "22"]);
 const DASHBOARD_KEYS = ["name", "description", "isShared", "isLocked", "isPrivate", "lazyLoading", "range", "interval"];
-const WIDGET_KEYS = ["widgetId", "name", "description", "filterTargets", "shortcuts", "shortcutList", "removeShortcuts", "deviceId", "rotation", "primaryMetric"];
-const FIELD_TYPES = { filterTargets: ["20"], shortcuts: ["7"], shortcutList: ["7"], removeShortcuts: ["7"], deviceId: ["21", "22"], rotation: ["21"], primaryMetric: ["22"] };
+const WIDGET_KEYS = ["widgetId", "name", "description", "filterTargets", "aiSources", "shortcuts", "shortcutList", "removeShortcuts", "deviceId", "rotation", "primaryMetric"];
+const FIELD_TYPES = { filterTargets: ["20"], aiSources: ["18"], shortcuts: ["7"], shortcutList: ["7"], removeShortcuts: ["7"], deviceId: ["21", "22"], rotation: ["21"], primaryMetric: ["22"] };
+// AI Insight (Agent NextGen) settings Zira's agent widget guard accepts (platform widgetScope.ts, type 18).
+const AI_FILTER_KEYS = ["question", "answerStyle", "description", "widgetIds", "answerExample", "fontSize"];
+// Keys older AI widgets still carry that Zira web no longer reads and the guard refuses; a save drops them.
+const AI_OBSOLETE_KEYS = ["prevWidgetNames", "model"];
 export const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
@@ -171,6 +175,21 @@ export function editWidget(widget, change, { dashboard, siteDashboardIds, siteDe
       return { id: String(target.id), name: String(target.name ?? "") };
     });
   }
+  if (change.aiSources !== undefined) {
+    // The chart widgets an AI Insight reads (filters.widgetIds). The widget waits for every one of them,
+    // so a source that is not on the dashboard keeps it blank; Zira accepts only chart widgets here.
+    assert(Array.isArray(change.aiSources) && change.aiSources.length > 0 && change.aiSources.length <= 100, "aiSources must list 1–100 widget IDs");
+    assert(new Set(change.aiSources.map(String)).size === change.aiSources.length, "aiSources lists a widget twice");
+    const f = edited.components?.[0]?.arguments?.[0]?.filters;
+    assert(obj(f), `AI Insight widget ${widget.id} has no settings to change`);
+    for (const k of AI_OBSOLETE_KEYS) delete f[k];
+    f.widgetIds = change.aiSources.map(t => {
+      const source = (dashboard.widgets ?? []).find(w => String(w.id) === String(t));
+      assert(source, `AI Insight source ${t} is not a widget of dashboard ${dashboard.id}`);
+      assert(String(source.type?.id) === "15", `AI Insight source ${t} must be a chart widget`);
+      return String(source.id);
+    });
+  }
   if (change.shortcuts !== undefined) {
     assert(Array.isArray(change.shortcuts) && change.shortcuts.length, "shortcuts must list {index, dashboardId[, displayText]}");
     const parts = edited.components ?? [];
@@ -301,6 +320,17 @@ function widgetBodyOf(edited) {
     for (const k of ["name", "description", "type", "overrideDisplayRange", "overrideDisplayInterval", "displayRangeOffset", "uiSettings", "components"])
       if (edited[k] !== undefined) body[k] = structuredClone(edited[k]);
     return { body, needsPlatform: true };
+  }
+  if (type === "18") {
+    // Saved as Zira web saves it: configuration in filters only, no data source or settings mirror.
+    const c = edited.components?.[0], a = c?.arguments?.[0], f = a?.filters;
+    if ((edited.components ?? []).length !== 1 || (c.arguments ?? []).length !== 1 || !obj(f)) return { skip: "AI Insight widget with several parts" };
+    const extra = Object.keys(f).filter(k => f[k] !== undefined && !AI_FILTER_KEYS.includes(k));
+    if (extra.length) return { skip: `AI Insight settings Zira does not accept from the plugin (${extra.join(", ")}); edit it in Zira` };
+    const env = x => ({ overrideDisplayRange: x?.overrideDisplayRange ?? null, overrideDisplayInterval: x?.overrideDisplayInterval ?? null, displayRangeOffset: x?.displayRangeOffset ?? null });
+    return { body: { name: edited.name, type: edited.type, ...env(edited),
+      components: [{ type: c.type, placementIndex: 1, ...env(c), arguments: [{ type: a.type, placementIndex: 1, ...env(a), device: null,
+        filters: structuredClone(f), nextGenWidgetSettings: null, func: null }] }] } };
   }
   if (type === "20") {
     const c = edited.components?.[0], a = c?.arguments?.[0], s = a?.nextGenWidgetSettings;
@@ -704,8 +734,8 @@ export function pairWidgets(source, copy) {
   return { pairs, unpaired };
 }
 
-// What a copy needs so it works like its source at the new site: filter targets on the copy's
-// widgets, shortcuts to the copies of linked dashboards, camera and live-count tiles on the mapped
+// What a copy needs so it works like its source at the new site: filter targets and AI Insight sources
+// on the copy's widgets, shortcuts to the copies of linked dashboards, camera and live-count tiles on the mapped
 // data sources, and every breakpoint's layout. Only fields still pointing at the source are changed.
 // Zira saves breakpoints nobody arranged as a pile (y 9999, desktop widths); those are derived instead.
 export const unpositioned = (bp, rows) => (rows ?? []).some(r => r.y >= 9999 || r.x + r.w > COLS[bp]);
@@ -726,6 +756,15 @@ export function planRelink({ source, copy, deviceMapping = {}, dashboardMapping 
       if (mapped.some(m => m == null)) open.push({ widgetId: cid, widget: cw.name, field: "filterTargets", reason: "some filter targets have no copy" });
       const targets = mapped.filter(Boolean);
       if (targets.length && targets.some((t, i) => t !== String(list[i]?.id))) change.filterTargets = [...new Set(targets)];
+    }
+    if (type === "18") {
+      // Left on the source's widget ids, the copy's AI Insight waited for widgets it doesn't have and
+      // stayed blank (the Kamps production summaries, Dec 2026).
+      const list = (cw.components?.[0]?.arguments?.[0]?.filters?.widgetIds ?? []).map(String);
+      const mapped = list.map(t => pairs.get(t) ?? (copy.widgets.some(w => String(w.id) === t) ? t : null));
+      if (mapped.some(m => m == null)) open.push({ widgetId: cid, widget: cw.name, field: "aiSources", reason: "some AI Insight sources have no copy" });
+      const targets = [...new Set(mapped.filter(Boolean))];
+      if (targets.length && (targets.length !== list.length || targets.some((t, i) => t !== list[i]))) change.aiSources = targets;
     }
     if (type === "7") {
       const shortcuts = [];

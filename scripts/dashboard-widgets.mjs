@@ -94,8 +94,17 @@ function checkExpression(exp, allowed, where, calculated = false) {
   if (calculated) for (const helper of ['sum','mean','median','count','std','variance','gt','coalesce','safeNum','safeDivide','benchmark','linearRegression','linearRegressionSlope','lr','kpiDefault','datesDiff','datesDiffNum','formatDuration','formatDate','formatNumberToDuration','now','acc','accumulate','avgLine','syncZeros','downtimeCalc','timeToNow','sortedSlice','IN','t','interval','dashboardFromDate','dashboardToDate']) helpers.add(helper);
   for (const word of stripped.match(/[A-Za-z_][A-Za-z_0-9]*/g) ?? []) assert(allowed.has(word) || helpers.has(word) || calculated && /^(multi_|acc_)/.test(word) && allowed.has(word.replace(/^(multi_|acc_)/,'')), `Unknown symbol ${word} in ${where}`);
 }
+// Zira's editor names an aggregation by metric, function and label (idGeneratorForAgg in zira-web),
+// so expressions read "Units_SUM_Repair", not "A_1165ea52". Label templates are not part of the id.
+const OP_NAMES = { '1':'AVERAGE', '2':'SUM', '3':'PERCENTAGE', '4':'MAX', '5':'MIN', '6':'COUNT', '10':'DISTINCT COUNT', '11':'FIRST', '12':'LAST' };
+const DIMENSION_NAMES = { time:'Event Date', event_date:'Event Date', meter_id:'Meter id', meter_name:'Meter name' };
+const OPAQUE_ID = /^A_?[a-fA-F0-9]{8}$/;
+export function aggregationId(metricName, operator, label) {
+  const plain = typeof label === 'string' && label.includes('${') ? label.replace(/\$\{[^}]*\}/g, '').replace(/\(\W*\)|\[\W*\]/g, '').replace(/^\W+|\W+$/g, '') : label;
+  return `${metricName}_${OP_NAMES[operator]}${plain ? `_${plain}` : ''}`.replace(/[^a-zA-Z0-9_]/g, '_');
+}
 function series(s, prefix, ids) {
-  assert(new RegExp(`^${prefix}_?[a-fA-F0-9]{8}$`).test(s.id) && !ids.has(s.id), `Invalid or duplicate series id ${s.id}`);
+  assert((prefix === 'A' ? /^[A-Za-z_][A-Za-z0-9_]{0,199}$/ : new RegExp(`^${prefix}_?[a-fA-F0-9]{8}$`)).test(s.id) && !ids.has(s.id), `Invalid or duplicate series id ${s.id}`);
   ids.add(s.id);
   if (s.hide != null) choice(s.hide, ['on','hide','off'], 'series visibility');
   if (s.timeSeriesChartType != null) choice(s.timeSeriesChartType, ['2','5'], 'series chart type');
@@ -169,6 +178,15 @@ export function validateSpec(spec, ctx) {
         if (a.label != null) { assert(a.name == null || a.name === a.label, 'Use one aggregation name'); a.name = a.label; delete a.label; }
         if (a.name != null) string(a.name, 'aggregation name', 120);
         if (a.timeSeriesChartType != null) assert(['2','5'].includes(s.chartType), 'Series chart overrides are only for column/time-series widgets');
+        const metricName = metrics.get(a.metric).name ?? DIMENSION_NAMES[a.metric];
+        const readable = metricName ? aggregationId(metricName, a.operator, a.name) : null;
+        const numbered = id => id === readable || id?.startsWith(`${readable}_`) && /^\d+$/.test(id.slice(readable.length + 1));
+        if (readable && /^[A-Za-z_]/.test(readable)) {
+          if (a.id == null) { let n = 0; a.id = readable; while (ids.has(a.id)) a.id = `${readable}_${++n}`; }
+          // An existing widget keeps the opaque ids it was saved with; a new one never gets them.
+          else if (!(w.widgetId != null && OPAQUE_ID.test(a.id))) assert(numbered(a.id), `Aggregation id ${a.id} must be ${readable}: metric, function and label, as Zira's editor writes it. Give each aggregation a short label and use that id in expressions.`);
+          if (w.widgetId == null) assert(!s.aggregations.some(b => b !== a && b.metric === a.metric && b.operator === a.operator && (b.name ?? b.label ?? '') === (a.name ?? '')), `Aggregations of ${metricName} with the same function need different labels (${readable})`);
+        }
         series(a, 'A', ids); a.filters ??= []; checkFilters(a.filters, metrics, scope.devices);
       }
       for (const c of arr(s.customAgg, 'customAgg', 30)) {

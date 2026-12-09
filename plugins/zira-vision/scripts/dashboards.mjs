@@ -74,7 +74,7 @@ copying several dashboards that link to each other (--dashboard-mapping 11779:11
 edit previews field-level changes from a spec and --apply saves each changed object once, then reads the
 dashboard back and checks only the intended fields changed. Spec: {"version":1,
  "dashboard":{name,description,isShared,isLocked,isPrivate,lazyLoading,range,interval},
- "widgets":[{widgetId,name?,description?,filterTargets?:[widgetId],shortcuts?:[{index,dashboardId,displayText?}],
+ "widgets":[{widgetId,name?,description?,filterTargets?:[widgetId],aiSources?:[chart widgetId],shortcuts?:[{index,dashboardId,displayText?}],
    shortcutList?:[{index,dashboardId?,displayText?,newTab?} | {dashboardId|url,displayText,newTab?}],removeShortcuts?:[index],
    deviceId?,rotation?,primaryMetric?}],
  "layout":{"lg":[{i,x,y,w,h}],"md":[…],"sm":[…],"xs":[…]}, "copyLayout":{"from":"lg","to":["md","sm","xs"]}}.
@@ -468,7 +468,7 @@ function targetDevice(widget, deviceMapping, firstSource) {
   return { from, to: key != null && Object.hasOwn(deviceMapping, key) ? deviceMapping[key] : undefined };
 }
 
-const RELINKED_WHAT = { "20": "filter targets and description", "7": "shortcut targets and description",
+const RELINKED_WHAT = { "20": "filter targets and description", "18": "AI Insight source widgets", "7": "shortcut targets and description",
   "21": "camera data source and description", "22": "live-count data source and description" };
 const RELINKED = new Set(Object.keys(RELINKED_WHAT));
 

@@ -1,13 +1,14 @@
 {
   "schemaVersion": 1,
-  "version": "0.3.51-preview.51",
+  "version": "0.3.51-preview.52",
   "channel": "preview",
   "audience": "public",
   "updateChecks": true,
   "updateNotes": [
-    "Dashboards from chat: formulas in new widgets now use readable names such as Units_SUM_Repair, so they are easy to follow when you open the widget in Zira's editor. Copied dashboards keep their AI Insight sources."
+    "Camera settings from chat: Pallet Vision cameras' zoom, focus and exposure, and Vision-App zoom, frame rate checks, exposure compensation and manual exposure (Vision-App 1058+).",
+    "Zira Screens for Zira admins: manage TV players, releases and rollouts from chat, and send a Pi 4 / Pi 5 system image update through Raspberry Pi Connect."
   ],
-  "sourceCommit": "98bb68c36b444eb63078dcf69b0411493a8c9fd2",
+  "sourceCommit": "c9414f90052ef052672c18f2408033adfadc8114",
   "sourceDirty": false,
   "plugin": "zira",
   "tools": [

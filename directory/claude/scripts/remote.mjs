@@ -13,6 +13,7 @@ import { findSource, launchBrowser, parseZiraUrl, webOrigin, ROUTES as DATASET_R
 import { toolkit } from "../skills/health-report/scripts/api.mjs";
 import { buildInfo } from "./build-info.mjs";
 import { calibrationParams, calibrationSummary } from "./trimsaw-calibration.mjs";
+import { PALLET_CAMERA_SETTINGS, palletCameraSettings, palletSettingsOutcome } from "./pallet-camera-settings.mjs";
 
 const HELP = `Zira live view, live data and remote control for Vision / Pallet Vision cameras
 node scripts/remote.mjs find --place TEXT [--source TEXT]
@@ -116,8 +117,11 @@ export const ACTIONS = {
     params: { ...recordingParams, schedules: { type: "schedules", label: "Days and start times (HH:MM, camera's local time); an empty list clears the schedule" } },
     effect: "Replaces the camera's recording schedule." },
   "recording.stop": { label: "Stop video recording", status: "recording", risk: "device", enabled: true, types: BOTH, params: {} },
-  "settings.apply": { label: "Change device settings", status: "settingsStatus", risk: "guarded", enabled: false, types: ["pallet"], web: "remoteControl",
-    note: "Vision cameras: Zira admins plan, apply and verify settings with the configure-vision-camera skill (internal)." },
+  // Pallet Vision camera settings only (zoom, focus, exposure, frame rate, flashlight, rotation, snapshot quality).
+  "settings.apply": { label: "Change camera settings", status: "settingsStatus", risk: "guarded", enabled: buildInfo().audience === "internal", internalOnly: true,
+    types: ["pallet"], web: "remoteControl", params: { settings: { type: "palletCamera", label: "Camera settings to change, by category", known: PALLET_CAMERA_SETTINGS } },
+    effect: "The camera restarts its camera view to apply the change (a few seconds without inspection). Zira admins only.",
+    note: "Vision cameras: Zira admins plan, apply and verify settings with the configure-vision-camera skill (internal). Other Pallet Vision settings stay in Zira's Remote Control tab." },
   ...Object.fromEntries(["get", "preview", "apply", "cancel"].map(c =>
     [`trimsaw.calibration.${c}`, { label: `Trim saw calibration: ${c}`, status: "trimsawCalibration", correlation: "requestId",
       risk: c === "apply" ? "guarded" : "read", enabled: buildInfo().audience === "internal", internalOnly: true,
@@ -153,6 +157,9 @@ export function actionParams(name, given = {}, kind) {
     throw new Blocked("not_enabled", `${action.label} is not available from chat yet; use ${where}.`, { action: name });
   }
   if (given === null || typeof given !== "object" || Array.isArray(given)) fail("--params must be a JSON object");
+  if (name === "settings.apply") {
+    try { return palletCameraSettings(given); } catch (error) { fail(error.message); }
+  }
   if (name.startsWith("trimsaw.calibration.")) {
     try { return calibrationParams(name.split(".").at(-1), given); } catch (error) { fail(error.message); }
   }
@@ -593,6 +600,7 @@ const REFUSALS = {
   action_not_enabled: ["not_enabled", "Zira has not enabled this action for chat yet; use the Remote Control tab."],
   action_not_supported: ["not_supported", "This camera type does not support this action."],
   identity_required: ["no_device", "Zira needs the paired camera for this action; rerun with --identity."],
+  admin_only: ["admin_only", "Only Zira admins can send this command to this camera. Nothing was sent."],
 };
 function refusal(error, action) {
   const [reason, message] = REFUSALS[error?.details] ?? [];
@@ -638,8 +646,15 @@ export async function runCommand(scope, ds, { identity, action: name, params, ap
       let reply;
       while (!(reply = replies.find(match)) && Date.now() < deadline) await sleep(250);
       const failed = reply && /error|fail/i.test(String(reply.json.state ?? ""));
+      // A settings change is proven key by key: the camera names what it applied and what it skipped.
+      const outcome = name === "settings.apply" && reply && !failed ? palletSettingsOutcome(reply.json, values.settings) : null;
+      const ok = !!reply && !failed && (!outcome || outcome.complete);
       return { kind: "remote-command", applied: true, requestId, preview: { ...preview, camera }, ...links,
-        state: reply && !failed ? "verified" : "unverified", verified: !!reply && !failed,
+        state: ok ? "verified" : outcome ? "partial" : "unverified", verified: ok,
+        ...(outcome ? { settings: outcome,
+          note: outcome.complete
+            ? "The camera stored these values and restarts its camera view to use them. It keeps the nearest zoom and frame rate its lens supports: read the stored values with settings.get after about a minute."
+            : "The camera did not take every setting; the skipped ones are unchanged. Do not resend the same values." } : {}),
         ...(reply ? { reply: statusSummary(action.status, reply.json) } : {
           note: `Zira sent the command, but the camera posted no matching status within ${waitSeconds} s. Check the live page or rerun status; do not resend it.` }) };
     } finally {

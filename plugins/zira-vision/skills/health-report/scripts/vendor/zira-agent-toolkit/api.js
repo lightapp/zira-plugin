@@ -8,6 +8,9 @@ const routeParameters = {
   incidentId: '[a-f0-9]{64}',
   id: '[1-9]\\d*', fileId: '[1-9]\\d*', deviceId: '[1-9]\\d*', jobId: '[1-9]\\d*', modelId: '[1-9]\\d*',
   endpointId: '[1-9]\\d*', bindingId: '[1-9]\\d*', profileId: '[1-9]\\d*',
+  // Zira Screens IDs are text: "d_" + 20 hex (a device key), "scr_" + 16 hex (a screen), "cmd_" + 16 hex (a command).
+  screenDeviceId: 'd_[0-9a-f]{20}', screenId: 'scr_[0-9a-f]{16}', screenCommandId: 'cmd_[0-9a-f]{16}',
+  screenLogKind: '(?:status|system)',
   day: '\\d{4}-\\d{2}-\\d{2}', session: '(?:\\d{4}-\\d{2}-\\d{2}-)?\\d{2}-\\d{2}(?:-\\d{2})?'
 };
 const agentRoutePatterns = AGENT_ROUTES.map(route => {

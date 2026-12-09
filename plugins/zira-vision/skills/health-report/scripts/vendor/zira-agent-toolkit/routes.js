@@ -49,5 +49,18 @@ export const AGENT_ROUTES = Object.freeze([
   'PATCH /collection/bindings/{bindingId}', 'POST /collection/bindings/{bindingId}/copy',
   'PUT /collection/bindings/{bindingId}/metric-maps',
   'GET /collection/profiles', 'GET /collection/profiles/{profileId}', 'POST /collection/profiles',
-  'GET /collection/status', 'POST /collection/test-read'
+  'GET /collection/status', 'POST /collection/test-read',
+  'GET /screens/v1/devices', 'POST /screens/v1/devices/confirm', 'POST /screens/v1/devices/{screenDeviceId}/assign',
+  'POST /screens/v1/devices/{screenDeviceId}/state', 'PUT /screens/v1/devices/{screenDeviceId}/rollout-group',
+  'GET /screens/v1/releases', 'POST /screens/v1/releases',
+  'GET /screens/v1/rollout-groups', 'POST /screens/v1/rollout-groups',
+  'GET /screens/v1/screens', 'GET /screens/v1/screens/{screenId}', 'DELETE /screens/v1/screens/{screenId}',
+  'POST /screens/v1/screens/pair', 'PATCH /screens/v1/screens/{screenId}/settings',
+  'GET /screens/v1/screens/{screenId}/commands', 'POST /screens/v1/screens/{screenId}/commands',
+  'GET /screens/v1/screens/{screenId}/screenshot',
+  'GET /screens/v1/images',
+  'GET /screens/v1/devices/{screenDeviceId}/events', 'POST /screens/v1/devices/{screenDeviceId}/actions',
+  'GET /screens/v1/devices/{screenDeviceId}/os-update', 'POST /screens/v1/devices/{screenDeviceId}/os-update',
+  'GET /screens/v1/screens/{screenId}/log-uploads',
+  'GET /screens/v1/screens/{screenId}/log-uploads/{screenCommandId}/{screenLogKind}'
 ]);

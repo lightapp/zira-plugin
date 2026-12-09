@@ -29,6 +29,8 @@ const creationRoutes = new Set([
   'POST /prod-vision/{deviceId}/annotation-review-jobs',
   // A model evaluation starts a cloud job that runs models on dataset versions.
   'POST /prod-vision/{deviceId}/model-evaluation-jobs',
+  // A Zira Screens OS update: a Raspberry Pi Connect deployment that downloads about 600 MB and restarts the player.
+  'POST /screens/v1/devices/{screenDeviceId}/os-update',
 ]);
 const importRoute = 'POST /prod-vision/{deviceId}/assets-to-hub';
 const credentialRoute = 'GET /prod-vision/iot-client-creds';

@@ -1,14 +1,13 @@
 {
   "schemaVersion": 1,
-  "version": "0.3.51-preview.52",
+  "version": "0.3.51-preview.53",
   "channel": "preview",
   "audience": "public",
   "updateChecks": true,
   "updateNotes": [
-    "Camera settings from chat: Pallet Vision cameras' zoom, focus and exposure, and Vision-App zoom, frame rate checks, exposure compensation and manual exposure (Vision-App 1058+).",
-    "Zira Screens for Zira admins: manage TV players, releases and rollouts from chat, and send a Pi 4 / Pi 5 system image update through Raspberry Pi Connect."
+    "Zira installed in Claude from its public repository (Settings → Plugins → Add marketplace → Add from a repository) now updates itself, like the other install routes."
   ],
-  "sourceCommit": "c9414f90052ef052672c18f2408033adfadc8114",
+  "sourceCommit": "856c013eb1a2dbd659481b16ca4d854943bc6d95",
   "sourceDirty": false,
   "plugin": "zira",
   "tools": [

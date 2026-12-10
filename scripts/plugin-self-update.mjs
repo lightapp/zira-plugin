@@ -3,7 +3,8 @@
 // SessionStart hook: downloads the release ZIP from the fixed public repository (no Git), checks
 // every file against release.json, swaps the local marketplace folder the host already uses and
 // lets the host's own plugin manager install it. Never reads Zira credentials, never edits host
-// configuration files, and leaves internal, managed and Git sources alone.
+// configuration files, and leaves internal, managed and other Git sources alone. An installation from
+// Zira's hosted marketplace or its public repository is updated through Claude Code's own manager.
 import { promises as fs, existsSync, readFileSync, realpathSync, mkdirSync, writeFileSync } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -19,6 +20,14 @@ const REPOSITORY = new URL('https://github.com/lightapp/zira-plugin').pathname.s
 // served at help.zira.us). An installation from either address is updated through Claude Code.
 export const MARKETPLACE_URLS = ['https://help.zira.us/ai-plugins/marketplace.json',
   `https://raw.githubusercontent.com/${REPOSITORY}/claude/marketplace.json`];
+// The same public repository added as a marketplace by name (Claude desktop: Settings → Plugins → Add
+// marketplace → Add from a repository; terminal: claude plugin marketplace add with its GitHub name).
+// Claude Code records it as a github source, or as a git source with the repository's HTTPS address.
+export function fromPublicRepository(source) {
+  if (source?.source === 'github') return String(source.repo || '').toLowerCase() === REPOSITORY;
+  if (source?.source !== 'git') return false;
+  return String(source.url || '').toLowerCase().replace(/\.git$/, '').replace(/\/$/, '') === `https://github.com/${REPOSITORY}`;
+}
 const MAX_ZIP = 60 * 1024 * 1024, MAX_FILES = 6000, MAX_BYTES = 250 * 1024 * 1024;
 const DAY = 24 * 60 * 60 * 1000;
 const IDENTITY = ['version', 'audience', 'channel', 'sourceCommit', 'sourceDirty', 'releaseApproved'];
@@ -138,8 +147,8 @@ export function claudeBinary(env = process.env) {
 }
 
 // Decide, without touching the network or the disk, whether this installation is one the
-// updater manages: Claude Code, the public build, installed from a local folder that holds an
-// extracted public release of the same channel.
+// updater manages: Claude Code, the public build, installed from Zira's hosted marketplace, from its
+// public repository, or from a local folder that holds an extracted public release of the same channel.
 export function target({ info = buildInfo(), env = process.env } = {}) {
   const no = reason => ({ managed: false, reason });
   if (!eligible(info)) return no('not a public release');
@@ -147,11 +156,14 @@ export function target({ info = buildInfo(), env = process.env } = {}) {
   const market = readJson(path.join(configDir(env), 'plugins', 'known_marketplaces.json'))?.zira;
   // Installed from Zira's hosted marketplace (archive source, no Git or ZIP folder): Claude Code
   // downloads the release itself, so updating is its marketplace and plugin update.
-  if (market?.source?.source === 'url' && MARKETPLACE_URLS.includes(market.source.url)) {
+  // The public repository added by name works the same way: Claude Code fetches it, so updating is
+  // again its own marketplace and plugin update (kind 'repository').
+  const hosted = market?.source?.source === 'url' && MARKETPLACE_URLS.includes(market.source.url);
+  if (hosted || fromPublicRepository(market?.source)) {
     if (!installed(env, 'zira')) return no('zira is not installed from this source');
     const binary = claudeBinary(env);
     if (!binary) return no('the claude command was not found');
-    return { managed: true, kind: 'url', binary, plugins: ['zira', ...(installed(env, 'zira-vision') ? ['zira-vision'] : [])] };
+    return { managed: true, kind: hosted ? 'url' : 'repository', binary, plugins: ['zira', ...(installed(env, 'zira-vision') ? ['zira-vision'] : [])] };
   }
   const source = market?.source?.source === 'directory' && typeof market.source.path === 'string' ? market.source.path : null;
   if (!source || !path.isAbsolute(source)) return no('installed from another kind of source');
@@ -226,7 +238,7 @@ export async function selfUpdate({ info = buildInfo(), env = process.env, fetchI
   } catch { return { status: 'busy' }; }
 
   const { source, binary, plugins } = where;
-  if (where.kind === 'url') {
+  if (where.kind === 'url' || where.kind === 'repository') {
     const base = { from: info.version, to: update.latestVersion, at: new Date(now).toISOString(), notes: update.notes };
     try {
       await runCommand(binary, ['plugin', 'marketplace', 'update', 'zira'], env);

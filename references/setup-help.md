@@ -83,14 +83,16 @@ Never fall back to running Zira's scripts some other way to get around a missing
 
 ## Updating Zira
 
-In Claude Code a public ZIP installation updates itself: a newer release installs in the
-background at session start and is ready in the next session. `plugin_updates` with
+In Claude Code on Mac and Windows, Zira updates itself: it checks once a day when a session starts,
+installs a newer release in the background and uses it in the next session. `plugin_updates` with
 `command: auto-status` says whether that applies on this computer and how the last update went;
-`auto-off` and `auto-on` switch it when the user asks. Where it does not apply (Codex, or another
-kind of installation), or when the user wants the update now, use the plan below.
+`auto-off` and `auto-on` switch it when the user asks.
 
-For the full public plugin, use `plugin_updates` with `command: plan`. It checks the current
-release and returns a Git-free ZIP update procedure. The tool only prepares the plan: use the
+When the user says “update Zira”, call `plugin_updates` with `command: install`. It installs the
+update now; tell them the new version and to start a new session. If it answers with a `plan`
+(Codex, or another kind of installation), follow that plan.
+
+The plan is a Git-free ZIP update procedure. The tool only prepares it: use the
 host's tools to download, verify, preserve the previous source and update the actual installation.
 An explicit request to update already authorizes that update; do not ask again for the same action.
 Keep sign-in, preferences, reports, schedules and runtime environments. Verify the new installed

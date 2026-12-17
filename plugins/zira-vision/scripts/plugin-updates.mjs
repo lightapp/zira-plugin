@@ -109,7 +109,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   // Not top-level await: plugin-self-update.mjs imports this module back.
   (async () => {
   const [command = 'check', ...args] = process.argv.slice(2);
-  if (!['check', 'plan', 'auto-on', 'auto-off', 'auto-status', 'help'].includes(command) || args.length) { console.error('Use plugin-updates.mjs check|plan|auto-on|auto-off|auto-status|help'); process.exitCode = 2; }
+  if (!['check', 'plan', 'install', 'auto-on', 'auto-off', 'auto-status', 'help'].includes(command) || args.length) { console.error('Use plugin-updates.mjs check|plan|install|auto-on|auto-off|auto-status|help'); process.exitCode = 2; }
   else if (command.startsWith('auto-')) {
     const auto = await import('./plugin-self-update.mjs');
     if (command !== 'auto-status') auto.setAutoUpdate(command === 'auto-on');
@@ -117,7 +117,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     console.log(JSON.stringify({ automaticUpdates: auto.autoUpdateEnabled() ? 'on' : 'off', appliesHere: where.managed,
       ...(where.managed ? {} : { reason: where.reason, otherwise: 'Updates are announced; say "update Zira" to install one.' }), last: auto.lastOutcome() }));
   }
-  else if (command === 'help') console.log('Check the current public release or prepare an update plan. No installation, Git, credentials or customer API calls. plan refreshes the release check. auto-on, auto-off and auto-status switch or show automatic updates (Claude Code, public ZIP installation). Set ZIRA_CHECK_UPDATES=0 to disable checks.');
+  else if (command === 'install') {
+    const auto = await import('./plugin-self-update.mjs');
+    const done = await auto.selfUpdate({ requested: true });
+    if (['updated', 'installed'].includes(done.status)) console.log(JSON.stringify({ ...done, next: 'Zira is updated. Tell the user the new version in one sentence and ask them to start a new session to use it.' }));
+    else if (['not_managed', 'failed'].includes(done.status)) console.log(JSON.stringify({ ...done, plan: updatePlan(await checkForUpdate({ force: true })) }));
+    else console.log(JSON.stringify({ ...done, ...(done.status === 'busy' && { next: 'The update is already being installed. It is ready in the next session.' }) }));
+  }
+  else if (command === 'help') console.log('Check the current public release or prepare an update plan. No Git, credentials or customer API calls. install updates Zira now through Claude Code, or returns the plan where it cannot. plan refreshes the release check. auto-on, auto-off and auto-status switch or show automatic updates (Claude Code, public ZIP installation). Set ZIRA_CHECK_UPDATES=0 to disable checks.');
   else { const result = await checkForUpdate({ force: command === 'plan' }); console.log(JSON.stringify(command === 'plan' ? updatePlan(result) : result)); }
   })();
 }

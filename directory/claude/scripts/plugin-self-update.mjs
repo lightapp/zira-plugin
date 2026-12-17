@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Automatic update for the public ZIP installation in Claude Code. Runs detached from the
-// SessionStart hook: downloads the release ZIP from the fixed public repository (no Git), checks
+// Automatic update for the public installation in Claude Code. Runs detached from Zira's MCP server
+// start (every system) and the SessionStart hook: downloads the release ZIP from the fixed public repository (no Git), checks
 // every file against release.json, swaps the local marketplace folder the host already uses and
 // lets the host's own plugin manager install it. Never reads Zira credentials, never edits host
 // configuration files, and leaves internal, managed and other Git sources alone. An installation from
 // Zira's hosted marketplace or its public repository is updated through Claude Code's own manager.
 import { promises as fs, existsSync, readFileSync, realpathSync, mkdirSync, writeFileSync } from 'node:fs';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import path from 'node:path';
@@ -29,7 +29,7 @@ export function fromPublicRepository(source) {
   return String(source.url || '').toLowerCase().replace(/\.git$/, '').replace(/\/$/, '') === `https://github.com/${REPOSITORY}`;
 }
 const MAX_ZIP = 60 * 1024 * 1024, MAX_FILES = 6000, MAX_BYTES = 250 * 1024 * 1024;
-const DAY = 24 * 60 * 60 * 1000;
+const RETRY = 60 * 60 * 1000; // a failed attempt (offline, or the hosted file a few minutes behind) waits this long
 const IDENTITY = ['version', 'audience', 'channel', 'sourceCommit', 'sourceDirty', 'releaseApproved'];
 export const stateDir = () => path.join(os.homedir(), '.zira', 'plugin-updates');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -137,13 +137,25 @@ function installed(env, name) {
   const entries = readJson(path.join(configDir(env), 'plugins', 'installed_plugins.json'))?.plugins?.[`${name}@zira`];
   return Array.isArray(entries) && entries.length ? entries : null;
 }
+// The Claude program that started this process. The desktop app brings its own Claude Code, which is
+// not on PATH and is not named in the environment of MCP servers.
+const PARENTS = process.platform === 'win32'
+  ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$p=${process.ppid}; foreach($i in 1..5){ $x=Get-CimInstance Win32_Process -Filter ('ProcessId='+$p); if(-not $x){break}; $x.ExecutablePath; $p=$x.ParentProcessId }`]]
+  : ['/bin/sh', ['-c', `p=${process.ppid}; for i in 1 2 3 4 5; do [ "$p" -gt 1 ] 2>/dev/null || break; ps -o comm= -p "$p"; p=$(ps -o ppid= -p "$p" | tr -d ' '); done`]];
+let parent;
+export function parentClaude(runImpl = () => execFileSync(...PARENTS, { encoding: 'utf8', timeout: 15000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })) {
+  try { return runImpl().split(/\r?\n/).map(line => line.trim()).find(file => path.isAbsolute(file) && /^claude(\.exe)?$/i.test(path.basename(file)) && existsSync(file)) || null; }
+  catch { return null; }
+}
 export function claudeBinary(env = process.env) {
   const exe = process.platform === 'win32' ? 'claude.exe' : 'claude';
   const candidates = [env.CLAUDE_CODE_EXECPATH,
     ...(env.PATH || '').split(path.delimiter).filter(Boolean).map(dir => path.join(dir, exe)),
     path.join(os.homedir(), '.local', 'bin', exe), path.join(os.homedir(), '.claude', 'local', exe),
     '/opt/homebrew/bin/claude', '/usr/local/bin/claude'];
-  return candidates.find(file => file && path.isAbsolute(file) && existsSync(file)) || null;
+  const found = candidates.find(file => file && path.isAbsolute(file) && existsSync(file));
+  if (found || !env.CLAUDECODE) return found || null;
+  return parent === undefined ? parent = parentClaude() : parent;
 }
 
 // Decide, without touching the network or the disk, whether this installation is one the
@@ -194,6 +206,8 @@ async function record(dir, value) {
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   await fs.writeFile(outcomeFile(dir), JSON.stringify(value) + '\n', { mode: 0o600 });
 }
+// True when every Zira plugin here is already at this version and only a new session is missing.
+const installedAt = (env, plugins, version) => plugins.every(name => installed(env, name)?.some(entry => entry.version === version));
 // One line for the first session that runs the new version; null when there is nothing new to say.
 export function announce({ info = buildInfo(), dir = stateDir() } = {}) {
   const last = lastOutcome(dir);
@@ -202,10 +216,10 @@ export function announce({ info = buildInfo(), dir = stateDir() } = {}) {
   const notes = Array.isArray(last.notes) && last.notes.length ? ` What changed: ${last.notes.join(' ')}` : '';
   return `Zira updated itself to ${last.to} (was ${last.from}).${notes}`;
 }
-// True when this version already failed to install in the last day: fall back to the manual notice.
+// True when this version already failed to install in the last hour: fall back to the manual notice.
 export function recentlyFailed(version, { now = Date.now(), dir = stateDir() } = {}) {
   const last = lastOutcome(dir);
-  return last?.status === 'failed' && last.to === version && now - Date.parse(last.at) < DAY;
+  return last?.status === 'failed' && last.to === version && now - Date.parse(last.at) < RETRY;
 }
 
 function run(file, args, env) {
@@ -221,13 +235,15 @@ async function write(directory, files) {
 }
 
 export async function selfUpdate({ info = buildInfo(), env = process.env, fetchImpl = fetch, now = Date.now(),
-  dir = stateDir(), check = checkForUpdate, runCommand = run } = {}) {
-  if (!autoUpdateEnabled({ env, dir })) return { status: 'disabled' };
+  dir = stateDir(), check = checkForUpdate, runCommand = run, requested = false } = {}) {
+  // requested: the user said "update Zira", so the switch, the daily check and the retry wait do not apply.
+  if (!requested && !autoUpdateEnabled({ env, dir })) return { status: 'disabled' };
   const where = target({ info, env });
   if (!where.managed) return { status: 'not_managed', reason: where.reason };
-  const update = await check({ info, env, fetchImpl, now });
+  const update = await check({ info, env, fetchImpl, now, force: requested });
   if (update.status !== 'available') return { status: update.status };
-  if (recentlyFailed(update.latestVersion, { now, dir })) return { status: 'waiting', reason: 'the last attempt failed less than a day ago' };
+  if (installedAt(env, where.plugins, update.latestVersion)) return { status: 'installed', from: info.version, to: update.latestVersion };
+  if (!requested && recentlyFailed(update.latestVersion, { now, dir })) return { status: 'waiting', reason: 'the last attempt failed less than an hour ago' };
 
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   const lock = path.join(dir, 'auto.lock');
@@ -296,11 +312,20 @@ export async function selfUpdate({ info = buildInfo(), env = process.env, fetchI
 // Start the updater without waiting for it: the hook returns at once and the session is never held.
 export function startInBackground({ env = process.env, spawnImpl = spawn } = {}) {
   try {
+    const binary = claudeBinary(env); // found now: the detached process no longer has Claude as a parent
     const child = spawnImpl(process.execPath, [fileURLToPath(import.meta.url), 'run'],
-      { detached: true, stdio: 'ignore', windowsHide: true, env });
+      { detached: true, stdio: 'ignore', windowsHide: true, env: binary ? { ...env, CLAUDE_CODE_EXECPATH: binary } : env });
+    child.on?.('error', () => {});
     child.unref?.();
     return true;
   } catch { return false; }
+}
+
+// Zira's MCP server calls this once when it starts. It needs no shell, Git Bash or session hook, so
+// updates work the same on Windows. Returns true when a background update may be running.
+export function updateOnStart({ info = buildInfo(), env = process.env, dir = stateDir(), start = startInBackground } = {}) {
+  try { return autoUpdateEnabled({ env, dir }) && target({ info, env }).managed && start({ env }); }
+  catch { return false; }
 }
 
 if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {

@@ -1,6 +1,7 @@
 {
-  "version": "0.3.51-preview.55",
+  "version": "0.3.51-preview.56",
   "notes": [
-    "Zira starts after a clean install again in newer Claude versions on Mac and Windows, and Zira's Windows launcher now recognizes a Node.js that is already installed."
+    "Zira now updates itself on Windows and in the Claude desktop app too, not only where the claude command is installed.",
+    "Say \"update Zira\" to install the newest version right away."
   ]
 }

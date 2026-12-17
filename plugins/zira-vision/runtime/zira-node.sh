@@ -48,6 +48,13 @@ done
 IFS=$old_ifs
 
 os=$(uname -s) arch=$(uname -m)
+# Claude Code on Windows runs the session-start hook in Git Bash. Use the Node.js that zira-node.ps1
+# keeps for Zira's server; only that launcher downloads it.
+case "$os" in MINGW*|MSYS*|CYGWIN*)
+  win="${ZIRA_HOME:-$HOME/.zira}/runtime/node-v$version-win"
+  for exe in "$win-x64/node.exe" "$win-arm64/node.exe"; do usable "$exe" && run "$exe" "$@"; done
+  exit 3 ;;
+esac
 case "$os" in Darwin) os=darwin ;; Linux) os=linux ;; *) echo "Zira: unsupported system $os" >&2; exit 2 ;; esac
 case "$arch" in arm64|aarch64) arch=arm64 ;; x86_64|amd64) arch=x64 ;; *) echo "Zira: unsupported processor $arch" >&2; exit 2 ;; esac
 # An Intel shell on Apple silicon (Rosetta) still gets the native build.

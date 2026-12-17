@@ -117,6 +117,7 @@ const login = async (args) => {
   });
   const url = authorizationUrl(config, { challenge: pkce.challenge, state, nonce, promptLogin });
 
+  process.stderr.write('New to Zira? Finish setup from your invitation email before signing in. If you need an invitation, ask your Zira admin.\n');
   if (!noBrowser && await launchBrowser(url)) {
     process.stderr.write('Browser opened. Complete sign-in to continue.\n');
   } else {

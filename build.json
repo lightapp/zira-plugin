@@ -1,14 +1,13 @@
 {
   "schemaVersion": 1,
-  "version": "0.3.51-preview.56",
+  "version": "0.3.51-preview.57",
   "channel": "preview",
   "audience": "public",
   "updateChecks": true,
   "updateNotes": [
-    "Zira now updates itself on Windows and in the Claude desktop app too, not only where the claude command is installed.",
-    "Say \"update Zira\" to install the newest version right away."
+    "New to Zira? The plugin now points you to your invitation email before opening sign-in. If you need an invitation, ask your Zira admin."
   ],
-  "sourceCommit": "6653fc8eb005d1a3c9992466df068305886f2838",
+  "sourceCommit": "8c95fddf6f0e41332c7377f3ff0553b31c1c52e2",
   "sourceDirty": false,
   "plugin": "zira",
   "tools": [

@@ -1,7 +1,6 @@
 {
-  "version": "0.3.51-preview.56",
+  "version": "0.3.51-preview.57",
   "notes": [
-    "Zira now updates itself on Windows and in the Claude desktop app too, not only where the claude command is installed.",
-    "Say \"update Zira\" to install the newest version right away."
+    "New to Zira? The plugin now points you to your invitation email before opening sign-in. If you need an invitation, ask your Zira admin."
   ]
 }

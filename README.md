@@ -15,7 +15,15 @@ the apps' official plugin directories.
    - **Claude desktop app:** click **Code** (next to Chat and Cowork) and start a new session.
      Pick any folder, such as Documents, and keep it on this computer (**Local**).
    - **Codex app:** start a new thread that runs on this computer (**Local**), not a Cloud task.
-2. **Paste this message and send it:**
+2. **Paste the message for your app and send it.**
+
+   In **Claude** (the same on Mac and Windows; no Git or Node.js needed):
+
+   ```text
+   Install the Zira plugin for me. Zira is the production monitoring service my company uses, and help.zira.us is its official help site. Run "claude plugin marketplace add https://help.zira.us/ai-plugins/marketplace.json" and then "claude plugin install zira@zira". If this computer doesn't know the claude command, run them with the program in CLAUDE_CODE_EXECPATH. Zira's settings are optional, so skip them. Then tell me if it worked and remind me to start a new session.
+   ```
+
+   In **Codex**:
 
    ```text
    Install the Zira plugin from https://github.com/lightapp/zira-plugin for the app I'm using. Read its README and follow "For agents: install Zira". I'm not technical: do everything for me, including any helper programs Zira needs, explain each step in plain words and tell me exactly what to click. Keep my existing Zira settings.
@@ -96,7 +104,7 @@ Add Zira Vision next to Zira with `claude plugin install zira-vision@zira` or
 `codex plugin add zira-vision@zira`, or tick it on <https://help.zira.us/ai-plugins>.
 Public builds use the production Zira environment.
 The separately generated Claude directory candidate is in `directory/claude`. It keeps all public skills and local MCP tools, but omits the startup hook and optional panels. Root Git installations keep those features. Neither package is a directory approval.
-The exact installed skill inventory is in [`skills`](skills). Skills invoke the declared local MCP server for packaged actions; [tool usage and job handling](references/local-mcp.md) describes the interface. The separate remote Zira MCP service is not required. The Claude panels and session-start hook retain their documented local execution paths.
+The exact installed skill inventory is in [`skills`](skills). Skills invoke the declared local MCP server for packaged actions; [tool usage and job handling](references/local-mcp.md) describes the interface. The separate remote Zira MCP service is not required. The Claude panels retain their documented local execution paths.
 
 Installing does not grant Zira access, create tasks, activate schedules or change devices.
 Some actions depend on your account permissions and enabled server APIs; unavailable
@@ -198,10 +206,9 @@ they do not upload conversation transcripts. The mod accesses panel state and th
 arguments of its targeted tool; it contains no conversation-fetching calls.
 
 The mod handles only its own `mcp__zira__live_panel` tool to open the Live pane and
-return the pane result. Its command hooks open Zira's own panels. The session-start
-hook runs `node scripts/session-start.mjs` for local welcome/default context; it does
-not log in over the network automatically. If Node.js cannot run, the hook prints the bundled
-`hooks/needs-node.json` notice instead, so the user is offered help installing Node.js. OpenAI directory ZIPs omit Claude hooks
+return the pane result. Its command hooks open Zira's own panels. The plugin
+runs no shell hooks. Zira's MCP server adds a first-use welcome and the saved default company and site
+to its instructions (`scripts/session-context.mjs`); it does not log in over the network automatically. OpenAI directory ZIPs omit Claude hooks
 and panels while retaining the same public skill/runtime selection.
 
 ECharts is vendored for offline report charts, with its version/hash in the bundled

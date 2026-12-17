@@ -1,13 +1,14 @@
 {
   "schemaVersion": 1,
-  "version": "0.3.51-preview.57",
+  "version": "0.3.51-preview.58",
   "channel": "preview",
   "audience": "public",
   "updateChecks": true,
   "updateNotes": [
-    "New to Zira? The plugin now points you to your invitation email before opening sign-in. If you need an invitation, ask your Zira admin."
+    "Windows: new Claude sessions no longer show a Git or startup error when Git isn't installed.",
+    "The first start on a slow connection no longer turns Zira off for 15 minutes; its tools appear when they are ready."
   ],
-  "sourceCommit": "8c95fddf6f0e41332c7377f3ff0553b31c1c52e2",
+  "sourceCommit": "23825a6743396071661b9c1131d98a3c222cd648",
   "sourceDirty": false,
   "plugin": "zira-vision",
   "tools": [

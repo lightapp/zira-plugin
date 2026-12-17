@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Automatic update for the public installation in Claude Code. Runs detached from Zira's MCP server
-// start (every system) and the SessionStart hook: downloads the release ZIP from the fixed public repository (no Git), checks
+// start (every system): downloads the release ZIP from the fixed public repository (no Git), checks
 // every file against release.json, swaps the local marketplace folder the host already uses and
 // lets the host's own plugin manager install it. Never reads Zira credentials, never edits host
 // configuration files, and leaves internal, managed and other Git sources alone. An installation from

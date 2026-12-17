@@ -74,9 +74,13 @@ with the user instead of only reporting an installation problem:
 1. **Wrong place**, such as Chat, Cowork, a web chat or a cloud session: follow “Where Zira works”.
 2. **Node.js missing or too old:** follow “Helper programs”.
 3. **Installed or updated during this session:** ask them to start a new session.
-4. **Not installed or turned off:** offer to install or turn it on for them, following the public
+4. **The last start failed:** Claude Code then skips Zira for 15 minutes, also in new sessions.
+   Update Zira (below): a new version lifts that at once. Already up to date: ask them to start a new
+   session 15 minutes after the last try. `claude mcp list` (with the program in `CLAUDE_CODE_EXECPATH`
+   when there is no `claude` command) shows whether Zira connects, but does not lift it.
+5. **Not installed or turned off:** offer to install or turn it on for them, following the public
    installation steps at `https://github.com/lightapp/zira-plugin#install`.
-5. **Still failing:** say plainly that Zira couldn't start on this computer, offer to open the
+6. **Still failing:** say plainly that Zira couldn't start on this computer, offer to open the
    matching Zira page in their browser for today's task, and suggest contacting Zira support.
 
 Never fall back to running Zira's scripts some other way to get around a missing tool.
@@ -100,7 +104,8 @@ version, then ask for a new session in the same app. Older versions without this
 setup/update prompt from the public plugin page or the current public README.
 
 For a persistent local ZIP source, after replacing the verified source:
-- Claude Code: `claude plugin marketplace update zira`, then `claude plugin update zira@zira`.
+- Claude Code: `claude plugin marketplace update zira`, then `claude plugin update zira@zira`, then
+  `claude mcp list` to check that it connects.
 - Codex: `codex plugin add zira@zira`. Do not use `marketplace upgrade` for a local source.
 
 Internal/managed and directory installations use their approved distribution mechanism. Do not

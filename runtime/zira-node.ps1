@@ -19,12 +19,18 @@ $manifest = Get-Content -Raw -LiteralPath (Join-Path $here 'node-runtime.json') 
 
 function Test-Node([string]$path) {
   if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
-  try { $major = & $path -p 'process.versions.node.split(".")[0]' 2>$null; return ([int]$major -ge [int]$manifest.minimumMajor) } catch { return $false }
+  # No double quotes in the expression: Windows PowerShell 5.1 strips them from native arguments.
+  try { $major = & $path -p 'parseInt(process.versions.node)' 2>$null; return ([int]$major -ge [int]$manifest.minimumMajor) } catch { return $false }
 }
 function Invoke-Node([string]$path) {
   if ($print) { Write-Output $path; exit 0 }
-  & $path @rest
-  exit $LASTEXITCODE
+  # Started directly, not with &: PowerShell 5.1 drops quotes and empty arguments. The child keeps stdin and stdout.
+  $info = New-Object Diagnostics.ProcessStartInfo
+  $info.FileName = $path; $info.UseShellExecute = $false; $info.WorkingDirectory = (Get-Location).ProviderPath
+  $info.Arguments = (@($rest | ForEach-Object { '"' + (($_ -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"' }) -join ' ')
+  $process = [Diagnostics.Process]::Start($info)
+  $process.WaitForExit()
+  exit $process.ExitCode
 }
 
 if ($env:ZIRA_NODE -and (Test-Node $env:ZIRA_NODE)) { Invoke-Node $env:ZIRA_NODE }
@@ -63,9 +69,12 @@ try {
     $staging = Join-Path $runtime ".staging-$PID"
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Invoke-WebRequest -UseBasicParsing -Uri ($manifest.baseUrl + $entry.file) -OutFile $archive
-    $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+    # .NET, not Get-FileHash or Expand-Archive: those fail to load when PowerShell 7 started this process.
+    $sha = [Security.Cryptography.SHA256]::Create(); $stream = [IO.File]::OpenRead($archive)
+    try { $got = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() } finally { $stream.Dispose() }
     if ($got -ne $entry.sha256) { Remove-Item -Force -LiteralPath $archive; [Console]::Error.WriteLine('Zira: the Node.js download did not match its checksum; nothing was installed'); exit 2 }
-    Expand-Archive -LiteralPath $archive -DestinationPath $staging -Force
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($archive, $staging)
     if (Test-Path -LiteralPath $target) { Remove-Item -Recurse -Force -LiteralPath $target }
     Move-Item -LiteralPath (Join-Path $staging ($entry.file -replace '\.zip$', '')) -Destination $target
     Remove-Item -Recurse -Force -LiteralPath $archive, $staging -ErrorAction SilentlyContinue

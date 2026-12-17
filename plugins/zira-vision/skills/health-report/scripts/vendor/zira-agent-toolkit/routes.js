@@ -62,5 +62,15 @@ export const AGENT_ROUTES = Object.freeze([
   'GET /screens/v1/devices/{screenDeviceId}/events', 'POST /screens/v1/devices/{screenDeviceId}/actions',
   'GET /screens/v1/devices/{screenDeviceId}/os-update', 'POST /screens/v1/devices/{screenDeviceId}/os-update',
   'GET /screens/v1/screens/{screenId}/log-uploads',
-  'GET /screens/v1/screens/{screenId}/log-uploads/{screenCommandId}/{screenLogKind}'
+  'GET /screens/v1/screens/{screenId}/log-uploads/{screenCommandId}/{screenLogKind}',
+  // Managed Android devices (back-office admins): <zira-device>/docs/server-contract.md v1. Device calls
+  // (register, ping) are signed by the device and are never agent routes.
+  'GET /managed-devices/v1/devices', 'POST /managed-devices/v1/devices/confirm',
+  'POST /managed-devices/v1/devices/{managedDeviceId}/state', 'PATCH /managed-devices/v1/devices/{managedDeviceId}',
+  'GET /managed-devices/v1/devices/{managedDeviceId}/commands', 'POST /managed-devices/v1/devices/{managedDeviceId}/commands',
+  'GET /managed-devices/v1/devices/{managedDeviceId}/screenshot',
+  // Sections 9 and 10: app releases (read; uploads stay on Zira's Devices page) and enrollment codes.
+  'GET /managed-devices/v1/apps/releases', 'GET /managed-devices/v1/enrollments', 'POST /managed-devices/v1/enrollments',
+  'DELETE /managed-devices/v1/enrollments/{managedEnrollmentId}', 'POST /managed-devices/v1/devices/{managedDeviceId}/setup',
+  'POST /managed-devices/v1/enrollments/{managedEnrollmentId}/usb'
 ]);

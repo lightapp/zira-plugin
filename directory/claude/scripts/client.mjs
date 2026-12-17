@@ -17,7 +17,7 @@ import { runtimeAgentPacer } from "../skills/health-report/scripts/vendor/zira-a
 
 export { id, originFor, ZiraApiError };
 
-async function errorInfo(response) {
+export async function errorInfo(response) {
   try {
     const raw = await response.text();
     if (raw.length > 64 * 1024) return {};
@@ -27,7 +27,10 @@ async function errorInfo(response) {
     // Admission errors are deliberately sanitized by the backend. Do not expose arbitrary
     // legacy SQL messages; legacy details remain available for the P0001 attachment flow.
     const message = code && typeof body?.error?.message === "string" ? text(body.error.message, 500) : undefined;
-    return { code, message, details: code && typeof body.details === "string" ? body.details : undefined };
+    // Screens-style modules refuse with a short lower-case code as `message` (for example name_taken);
+    // only that fixed shape is passed on, never free text.
+    const refusal = code && typeof body?.message === "string" && /^[a-z][a-z_]{1,39}$/.test(body.message) ? body.message : undefined;
+    return { code, message, details: code && typeof body.details === "string" ? body.details : undefined, refusal };
   } catch {
     return {};
   }
@@ -124,8 +127,10 @@ export async function liveSession(profile, { allow, once = [], maxRequests = 30,
       await response.body?.cancel();
       response = await send(true);
     }
-    if (!response.ok)
-      throw new ZiraApiError(response.status, `${method} ${pathname.replace(/\/[1-9]\d*/g, "/{id}")}`, await errorInfo(response));
+    if (!response.ok) {
+      const info = await errorInfo(response);
+      throw Object.assign(new ZiraApiError(response.status, `${method} ${pathname.replace(/\/[1-9]\d*/g, "/{id}")}`, info), info.refusal ? { refusal: info.refusal } : {});
+    }
     const raw = await response.text();
     if (raw.length > 8 * 1024 * 1024) throw new Error("API response exceeds 8 MiB cap");
     if (!raw.trim()) return {};

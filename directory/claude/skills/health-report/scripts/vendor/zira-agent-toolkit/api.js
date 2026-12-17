@@ -11,6 +11,8 @@ const routeParameters = {
   // Zira Screens IDs are text: "d_" + 20 hex (a device key), "scr_" + 16 hex (a screen), "cmd_" + 16 hex (a command).
   screenDeviceId: 'd_[0-9a-f]{20}', screenId: 'scr_[0-9a-f]{16}', screenCommandId: 'cmd_[0-9a-f]{16}',
   screenLogKind: '(?:status|system)',
+  // A managed Android device has the same key-derived ID shape as a Zira Screens device.
+  managedDeviceId: 'd_[0-9a-f]{20}', managedEnrollmentId: 'enr_[0-9a-f]{16}',
   day: '\\d{4}-\\d{2}-\\d{2}', session: '(?:\\d{4}-\\d{2}-\\d{2}-)?\\d{2}-\\d{2}(?:-\\d{2})?'
 };
 const agentRoutePatterns = AGENT_ROUTES.map(route => {

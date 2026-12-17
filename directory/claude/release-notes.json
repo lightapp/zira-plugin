@@ -1,6 +1,6 @@
 {
-  "version": "0.3.51-preview.53",
+  "version": "0.3.51-preview.55",
   "notes": [
-    "Zira installed in Claude from its public repository (Settings → Plugins → Add marketplace → Add from a repository) now updates itself, like the other install routes."
+    "Zira starts after a clean install again in newer Claude versions on Mac and Windows, and Zira's Windows launcher now recognizes a Node.js that is already installed."
   ]
 }

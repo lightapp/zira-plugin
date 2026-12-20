@@ -1,7 +1,6 @@
 {
-  "version": "0.3.51-preview.59",
+  "version": "0.3.51-preview.60",
   "notes": [
-    "Dashboards: choose between the new gauge styles for KPI widgets, and set a condition that changes a widget's gauge range, colors or labels depending on its own data, such as another target per work type.",
-    "Charts edited in Zira's dashboard editor can be updated from chat again, and duplicating a dashboard to another site keeps widget conditions working."
+    "Sites with power meters: listing and duplicating data sources now includes the meters."
   ]
 }

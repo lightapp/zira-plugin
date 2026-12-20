@@ -111,7 +111,7 @@ export async function browse(get, kind, { companyId, siteId, profile = "prod", h
     if (!sites.some(s => s.id === siteId)) throw new Error("Site outside selected company");
     const listKind = kind === "collection" ? "devices" : kind;
     const raw = await pages(boundedGet, `/${listKind}/list`, { siteIds: siteId,
-      ...(kind === "dashboards" ? { dashboardTypeIds: "3" } : { companyIds: companyId, applyingIds: "1,3,7,9,10,11" }) });
+      ...(kind === "dashboards" ? { dashboardTypeIds: "3" } : { companyIds: companyId, applyingIds: "1,3,7,9,10,11,12" }) });
     rows = raw.filter(d => {
       const company = d.company?.id ?? d.companyId;
       return !d.isDeleted && !d.isTemplate &&

@@ -1,6 +1,6 @@
 # Native settings and payloads
 
-Contents: spec / analytical settings / filters / formulas / support widgets / persistence.
+Contents: spec / analytical settings / conditions / filters / formulas / support widgets / persistence.
 Contract inspected against Zira web's widget editors, `dataResearchUtilsWeb.js`, `derivedMetricsUtils.js`, `FilterWidget/utils.ts`, `ReadingsNextGenTableWidget/utils.js`, `DeviceDashboard.tsx`, and data-research enums on 2026-10-14. The installed skill needs no web checkout. These are persisted **normalized** settings: IDs are strings, not editor option objects. Never send rendered chart data.
 
 ## Spec and context
@@ -66,7 +66,9 @@ Widget type is `15`. `chartType` selects component subtype:
 | `multiYAxises` | Separate y scales for differently scaled measures |
 | `maxYAxises` | Maximum y-axis **value**, not axis count; 0 means default |
 | `withGauges` | KPI/grouped KPI gauge mode |
+| `gaugeStyle` | Gauge look when `withGauges` is true: `classic` (default; the helper omits the key, as Zira does), `rounded` or `slim` (with a needle), `marker` or `progress` (no needle, largest value, best for TVs). Leave it out unless the user asks for another look; when updating a gauge, keep the style it has |
 | `gaugesRange` | `{min:0,max:100}`; bounds must match units |
+| `conditional` | Shows the widget differently depending on its own data, such as another gauge scale per work type; see [Conditions](#conditions) |
 | `withColors` | Enable threshold colors |
 | `colors` | `{low,medium,high}` each `{from:"0",to:"50",color:"#d32f2f"}`; match direction of good/bad to the question |
 | `fontSize` | Relative text multiplier, normally 1 |
@@ -83,6 +85,49 @@ Time dimensions: `inherit_from_widget` (shown as **Auto** in Zira's editor: foll
 Base aggregation: `{id,metric,operator,name,color,timeSeriesChartType,hide,yAxis,filters}`. `name` sets the legend/table label (`label` is accepted by the helper as an alias and normalized to `name`). A `name` may contain `${…}` label templates filled in from the series' plotted points, e.g. `Total (${SUM})` or `Peak ${MAX} at ${MAX_TIME}`: variables `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `FIRST`, `LAST`, `MIN_MAX_RANGE`, `FIRST_LAST_RANGE`, `METRIC`, `FUNCTION`, `FIRST_TIME`, `LAST_TIME`, `MIN_TIME`, `MAX_TIME`, `FROM_DATE`, `TO_DATE`, `FIRST_LAST_TIME_RANGE`, with the same mathJS functions as `customAgg`; anything that cannot be evaluated stays as typed, and stacked segments are not templated. `defaultName` is optional editor text. **IDs read like the ones Zira's editor writes: `<Metric>_<FUNCTION>_<Label>` with every other character turned into `_`** (`Units_SUM_Repair`, `Duration__min__AVERAGE_Downtime`, `Full_Machine_Name_DISTINCT_COUNT_Saws`), so a person can read the expressions that use them. Give every aggregation a short `name` that says what it is (`Repair`, `Downtime`, `All boards`), above all when two series share a metric and function, where the label is the only difference. Omit `id` and the helper fills it in; an id that does not match is refused with the right one in the message. `A_` plus eight hex digits is accepted only when updating a widget saved that way. Function names in ids: `AVERAGE`, `SUM`, `MAX`, `MIN`, `COUNT`, `DISTINCT_COUNT`, `FIRST`, `LAST`. Operators: `1` average, `2` sum, `4` max, `5` min, `6` count, `10` distinct count, `11` first, `12` last. Text supports only count/distinct/first/last; numeric/list support all above; timestamp/image/boolean don't support first/last in the current contract. `3` percentage exists in the enum but isn't a normal metric operator; calculate an explicit numerator/denominator instead. COUNT counts readings, not boards/items represented by those readings.
 
 Series display: `hide:"on"` shows it (yes, "on" means shown; a KPI whose only series is `"off"` renders blank), `"hide"` keeps a disabled legend entry, `"off"` hides helper series but retains them for formulas. `yAxis` is a zero-based index. `timeSeriesChartType:"5"` line or `"2"` column applies only to column/time-series charts. Omit it on pie, bar and KPI/table widgets: a series override can turn the whole presentation into columns. Use consistent hex colors such as blue `#1976d2`, green `#388e3c`, amber `#fbc02d`, red `#d32f2f`, purple `#7b1fa2`.
+
+### Conditions
+
+A condition reads one value from the widget's readings and picks the first case that matches it; with no match the
+widget keeps its own settings (**Default**). Use it when the good/bad limits depend on the data. This is Table 7's gauge,
+with the 0–80 MIX scale as Default and another scale while the table's last work type is WIP:
+
+```json
+"conditional": {
+  "source": {"metric": "60462", "operator": "12"},
+  "cases": [{
+    "filters": [[{"operator": "1", "filterValue": "WIP"}]],
+    "diff": {"settings": {
+      "gaugesRange": {"min": 0, "max": 50},
+      "colors": {"low": {"from": 0, "to": "13", "color": "#ff3d71"}, "medium": {"from": "13", "to": "26", "color": "#ffe14d"}, "high": {"from": "26", "to": "50", "color": "#1fe5a5"}}
+    }}
+  }]
+}
+```
+
+The helper fills in names and IDs and saves what Zira's **Condition** card saves; settings read from `context` can be sent
+back as they are.
+
+- `source`: a metric with a function ID (`12` last by default; average, sum, max, min, count, distinct count and first as for
+  aggregations), or `{"exp":"AVG(\"Pole\") / MAX(\"Pole\")"}`. Expression functions: `LAST_VALUE`, `FIRST_VALUE`, `AVG`, `SUM`,
+  `MAX`, `MIN`, `COUNT`, `COUNT_DISTINCT`, each with one metric name in quotes or `m<ID>`.
+- `cases` (1–20, in order): `filters` test the value with operators `1`–`8`, `11`, `12` or `100` (text and list values only with
+  `1`, `6`, `7`, `8`, `11`, `12`, `100`), or `exp` tests `value` (`value > 40`, `value == "WIP"`).
+- `diff.settings` replaces whole display settings: gauge (`withGauges`, `gaugeStyle`, `gaugesRange`), `withColors`, `colors`,
+  `fontSize`, `isCenterLabel`, duration, pie, legend, stacking and y-axis settings. Give all three color bands.
+- `diff.items` changes a series by its ID: `{"Units_SUM_Boards":{"name":"WIP boards","color":"#1976d2","hide":"off"}}`.
+- Metrics, functions, filters, grouping and formulas cannot differ per case.
+
+Two traps leave the widget on Default without any error. `save` warns about both; fix them before applying.
+
+- `condition_filtered`: the condition sees only readings that pass the **widget's** filters. When the checked metric is on another
+  data source (an assignment form next to a camera), move the filter from the widget to each aggregation.
+- `condition_order`: first and last mean the first and last row in the dashboard's data source order, **not by time**, and rows
+  without the metric count too. The data source with the metric must come last (or first), or the widget must be filtered to it.
+
+Updating a widget without sending its `conditional` removes the condition (`condition_removed` warning), and the same goes for
+`gaugeStyle`. After saving, open the dashboard and check a value from each case. Zira's scheduled AI reports ignore conditions and
+use Default. Saving a condition needs a platform version that admits it; an older one answers 400 and nothing is saved.
 
 ### Column and bar categories come from the first visible series
 

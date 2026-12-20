@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { Blocked, dashboardInScope, fingerprint, guardedWrite, id, isMain, link, liveSession, normalizeName, receiptsFile, resolveScope, runCli, siteDataSources } from './client.mjs';
 import { INDICATOR_FIELDS, SHORTCUT_FIELDS, indicatorSettings, shortcutSettings, operationalPayload } from './dashboard-operational.mjs';
 import { COLS, validateLayout, overlaps } from './dashboard-layout.mjs';
+import { AGGREGATION_LEFTOVERS, GAUGE_STYLES, checkDisplay, conditionSettings, conditionWarnings } from './dashboard-conditions.mjs';
 import { describeSources, metricList } from '../skills/readings-report/scripts/store.mjs';
 import { sourceInventory } from './dashboard-sources.mjs';
 import { CUSTOM_FIELDS, EMBEDDED_FIELDS, EMBEDDED_PLATFORM_CHANGE, MODES, checkEmbedded, customScope, embeddedPayload, embeddedTarget, modeOf, resolveReferences } from './dashboard-embedded.mjs';
@@ -19,7 +20,9 @@ export const DIMENSIONS = ['meter_id', 'meter_name', 'event_date', 'inherit_from
 const TYPES = { dataResearch: ['15', 'DataResearch'], header: ['6', 'Header'], filter: ['20', 'Filter'], readings: ['17', 'ReadingsNextGen'], aiSummary: ['18', 'Agent NextGen'], indicator: ['11','KpiLastReading'], shortcuts: ['7','ShortcutList'], embedded: ['19','EmbeddedCustomWidget'], custom: ['19','EmbeddedCustomWidget'] };
 export const ANSWER_STYLES = ['Use Emojis', 'Use Table', 'Write Shortly', 'Use Bullet Points', 'Include Comparisons', 'Use Colors', 'Drill down'];
 const COMMON = ['name', 'description'];
-const ANALYTIC = [...COMMON, 'chartType', 'groupBy', 'aggregations', 'customAgg', 'derivedMetrics', 'filters', 'drillDown', 'flatTable', 'sortBy', 'sortDirection', 'kpiTableSort', 'limit', 'limitUnit', 'multiYAxises', 'maxYAxises', 'withGauges', 'withColors', 'fontSize', 'isFormatTime', 'pieDisplay', 'isCenterLabel', 'agentQuestion', 'gaugesRange', 'colors', 'formatTime', 'stacking', 'pieColors', 'showInLegend'];
+// zira-web's KPI gauge looks (KPIWidget/gaugeStyles.js). It never saves 'classic': no key means classic.
+export { GAUGE_STYLES };
+const ANALYTIC = [...COMMON, 'chartType', 'groupBy', 'aggregations', 'customAgg', 'derivedMetrics', 'filters', 'drillDown', 'flatTable', 'sortBy', 'sortDirection', 'kpiTableSort', 'limit', 'limitUnit', 'multiYAxises', 'maxYAxises', 'withGauges', 'gaugeStyle', 'withColors', 'fontSize', 'isFormatTime', 'pieDisplay', 'isCenterLabel', 'agentQuestion', 'gaugesRange', 'colors', 'formatTime', 'stacking', 'pieColors', 'showInLegend', 'conditional'];
 const FIELDS = { embedded:[...COMMON,...EMBEDDED_FIELDS], custom:[...ANALYTIC,...CUSTOM_FIELDS], indicator:[...COMMON,...INDICATOR_FIELDS], shortcuts:[...COMMON,...SHORTCUT_FIELDS], dataResearch: ANALYTIC, header: [...COMMON, 'fontSize', 'isCenterHeader'], filter: [...COMMON, 'hideHeader', 'displayType', 'interactionMode', 'quickFilterSelectionMode', 'filtersList', 'widgetsTargetKeys'], readings: [...COMMON, 'device', 'columnsSelected', 'filters', 'isKeepEditMode'], aiSummary: [...COMMON, 'question', 'answerStyle', 'answerExample', 'fontSize', 'widgetIds', 'widgetKeys'] };
 const OPS = { numeric: ['1','2','4','5','6','10','11','12'], text: ['6','10','11','12'], image: ['1','2','4','5','6','10'], list: ['1','2','4','5','6','10','11','12'], timestamp: ['1','2','4','5','6','10'], boolean: ['1','2','4','5','6','10'] };
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
@@ -172,6 +175,7 @@ export function validateSpec(spec, ctx) {
       const ids = new Set();
       assert(arr(s.aggregations, 'aggregations', 30).length, 'At least one base aggregation is required');
       for (const a of s.aggregations) {
+        for (const leftover of AGGREGATION_LEFTOVERS) delete a[leftover];
         fields(a, ['id','metric','operator','name','label','defaultName','color','timeSeriesChartType','hide','yAxis','filters'], 'aggregation');
         assert(metrics.has(a.metric), `Unknown aggregation metric ${a.metric}`);
         choice(a.operator, OPS[metrics.get(a.metric).dataType] ?? OPS.numeric, 'aggregation operator');
@@ -196,15 +200,14 @@ export function validateSpec(spec, ctx) {
         if (c.filters) checkFilters(c.filters, metrics, scope.devices);
       }
       for (const [key, values] of Object.entries({ sortBy:['0','1','2'], sortDirection:['1','2'], limitUnit:['1','2'], stacking:['0','1','2','3'] })) if (s[key] != null) choice(s[key], values, key);
-      for (const key of ['drillDown','flatTable','multiYAxises','withGauges','withColors','isFormatTime','isCenterLabel','showInLegend']) if (s[key] != null) assert(typeof s[key] === 'boolean', `${key} must be boolean`);
-      for (const key of ['limit','fontSize','maxYAxises']) if (s[key] != null) assert(Number.isFinite(s[key]) && s[key] >= 0, `${key} must be a nonnegative number`);
+      for (const key of ['drillDown','flatTable']) if (s[key] != null) assert(typeof s[key] === 'boolean', `${key} must be boolean`);
+      checkDisplay(s);
+      if (s.gaugeStyle == null || s.gaugeStyle === 'classic') delete s.gaugeStyle;
+      if (s.limit != null) assert(Number.isFinite(s.limit) && s.limit >= 0, 'limit must be a nonnegative number');
       if (s.drillDown) assert(s.groupBy.length === 2, 'Drilldown needs two grouping dimensions');
-      if (s.pieDisplay) assert(arr(s.pieDisplay, 'pieDisplay', 2).every(v => ['value','percentage'].includes(v)), 'Invalid pieDisplay');
-      if (s.formatTime) { fields(s.formatTime, ['measured','display'], 'formatTime'); choice(s.formatTime.measured,['days','hours','minutes','seconds'],'measured duration'); choice(s.formatTime.display,['days','hours','minutes','formatted'],'display duration'); }
-      if (s.pieColors) assert(arr(s.pieColors,'pieColors',100).every(c => /^#[0-9a-f]{6}$/i.test(c)), 'Invalid pie palette');
-      if (s.colors) { fields(s.colors,['low','medium','high'],'colors'); for(const band of Object.values(s.colors)) { fields(band,['from','to','color'],'color range'); if(Object.keys(band).length) assert(Number.isFinite(Number(band.from)) && Number(band.to) >= Number(band.from) && /^#[0-9a-f]{6}$/i.test(band.color),'Invalid color range'); } }
-      if (s.gaugesRange) assert(Number.isFinite(s.gaugesRange.min) && s.gaugesRange.max > s.gaugesRange.min, 'Invalid gauge range');
       checkFilters(s.filters, metrics, scope.devices);
+      if (s.conditional == null) delete s.conditional;
+      else s.conditional = conditionSettings(s.conditional, s, scope.metrics);
     }
     if (w.type === 'readings') {
       assert(devices.has(s.device), 'Readings device must belong to dashboard');
@@ -324,6 +327,7 @@ export function resaveBody(widget, { description = widget?.description ?? '', de
   if (Number(c.placementIndex) !== 1 || Number(a.placementIndex) !== 1) return { skip: 'widget with several chart parts' };
   if (a.cta || a.overrideChartConfig || Object.values(a.func ?? {}).some(v => v != null)) return { skip: 'widget with a call to action, chart override or channel function' };
   if (!obj(s) || Object.keys(s).some(k => !SAVED_KEYS[type].includes(k))) return { skip: 'widget with settings the plugin cannot save' };
+  if (s.gaugeStyle != null && !GAUGE_STYLES.includes(s.gaugeStyle)) return { skip: 'widget with a gauge style the plugin does not know' };
   const filters = type === '17' ? { deviceId: s.device, columnsSelected: s.columnsSelected, isKeepEditMode: s.isKeepEditMode ?? false, filters: s.filters } : s;
   const argument = { type: a.type, placementIndex: 1, overrideDisplayRange: a.overrideDisplayRange ?? null, overrideDisplayInterval: a.overrideDisplayInterval ?? null,
     displayRangeOffset: a.displayRangeOffset ?? null, device: device == null ? null : { id: String(device) }, filters, nextGenWidgetSettings: s, func: null };
@@ -422,6 +426,8 @@ export async function author({ call, companyId, siteId, dashboardId, profile = '
   // Embedded/custom references: readable, not deleted and in this dashboard's company, on any of its sites.
   if ((spec.widgets ?? []).some(w => MODES[w?.type])) await resolveReferences(call, ctx, spec.widgets);
   const widgets = validateSpec(spec, ctx), warnings = seriesWarnings(widgets);
+  for (const w of widgets.filter(w => w.type === 'dataResearch')) warnings.push(...conditionWarnings(w, { metrics:ctx.metrics,
+    devices:(ctx.dashboard.devices ?? []).map(d => String(d.id)), old:ctx.dashboard.widgets?.find(x => String(x.id) === w.widgetId) }));
   for (const w of widgets.filter(w => MODES[w.type])) warnings.push({key:w.key,code:'embedded_widget_admission',message:`Embedded/custom saves need ${EMBEDDED_PLATFORM_CHANGE}. An older backend rejects the save; retain the spec and report the gap.`});
   for (const w of widgets.filter(w => ['indicator','shortcuts'].includes(w.type))) warnings.push({key:w.key,code:'native_widget_admission',message:'Indicator/shortcut saves require backend admission for this type and action. An older backend rejects the save; retain the spec and report the gap, do not switch to browser editing.'});
   const mapping = Object.fromEntries(widgets.map(w => [w.key, { id:w.widgetId ?? w.key, name:w.settings.name }]));
@@ -478,6 +484,8 @@ aiSummary stores a question and selected analytical widgets; it does not run AI 
 context reads metric schemas and saved widgets; save validates and previews exact payload/layout.
 Preview warnings flag column/bar charts that may drop categories (first_series_categories) and
 time axes grouped by the raw event_date timestamp (raw_time_axis; use inherit_from_widget, Auto).
+dataResearch also takes conditional: other gauge range, colors or labels depending on the data.
+condition_* warnings flag conditions that would always show the Default look.
 --apply saves once with receipt and read-back. Partial/unknown writes stop; never replay a batch.
 --allow-cross-site (context only, read-only) also describes a dashboard whose data sources belong to
 other sites and lists them as crossSiteSources; save always refuses such a dashboard.

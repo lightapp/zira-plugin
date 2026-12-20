@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "version": "0.3.51-preview.58",
+  "version": "0.3.51-preview.59",
   "channel": "preview",
   "audience": "public",
   "updateChecks": true,
   "updateNotes": [
-    "Windows: new Claude sessions no longer show a Git or startup error when Git isn't installed.",
-    "The first start on a slow connection no longer turns Zira off for 15 minutes; its tools appear when they are ready."
+    "Dashboards: choose between the new gauge styles for KPI widgets, and set a condition that changes a widget's gauge range, colors or labels depending on its own data, such as another target per work type.",
+    "Charts edited in Zira's dashboard editor can be updated from chat again, and duplicating a dashboard to another site keeps widget conditions working."
   ],
-  "sourceCommit": "23825a6743396071661b9c1131d98a3c222cd648",
+  "sourceCommit": "c933096e324d5a04dc001c73a19ad2d2e4766e73",
   "sourceDirty": false,
   "plugin": "zira-vision",
   "tools": [

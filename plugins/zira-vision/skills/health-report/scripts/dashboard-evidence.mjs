@@ -16,6 +16,16 @@ export function todayWindow(dashboard, now = new Date().toISOString()) {
   return { from: new Date(start).toISOString(), to: new Date(current).toISOString() };
 }
 
+// A condition changes a widget's look (gauge range, colors, labels) for some values of its own data.
+const conditionOf = ({ source, cases }) => ({
+  checks: source?.type === "expression" ? source.exp ?? null : [source?.operator?.name, source?.metric?.name].filter(Boolean).join(" of "),
+  cases: cases.map(k => ({
+    when: k.type === "expression" ? k.exp ?? null
+      : (k.filters ?? []).map(g => g.map(f => `${f.operator?.name ?? ""} ${[f.filterValue ?? ""].flat().join(", ")}`.trim()).join(" or ")).join(" and "),
+    changes: [...Object.keys(k.diff?.settings ?? {}), ...Object.keys(k.diff?.items ?? {})],
+  })),
+});
+
 export async function dashboardWidgets(get, { dashboardId, companyId, siteId, now }) {
   if (!id(dashboardId) || (companyId !== undefined && !id(companyId)) || (siteId !== undefined && !id(siteId)))
     throw new Error("Valid dashboard/company/site IDs required");
@@ -45,6 +55,7 @@ export async function dashboardWidgets(get, { dashboardId, companyId, siteId, no
         intervalOverride: w.overrideDisplayInterval ?? a?.overrideDisplayInterval ?? null,
         hasFilters: !!s?.filters?.length,
         formulas: (s?.customAgg ?? []).map(x => ({ name: x.name ?? null, expression: x.exp })),
+        ...(s?.conditional?.cases?.length ? { condition: conditionOf(s.conditional) } : {}),
       };
     }),
   };

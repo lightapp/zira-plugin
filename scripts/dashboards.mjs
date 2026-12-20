@@ -9,6 +9,7 @@ import {
   originFor, receiptsFile, resolveScope, resolveSite, route, runCli, scopeDashboards, siteDataSources, text,
 } from "./client.mjs";
 import { argumentDevice, resaveBody, verifyWidget } from "./dashboard-widgets.mjs";
+import { conditionMetrics, remapCondition } from "./dashboard-conditions.mjs";
 import { describeSources } from "../skills/readings-report/scripts/store.mjs";
 import {
   EDIT_ROUTES, PLATFORM_CHANGE, SITE_ROUTES, applyWrites, editDashboard, loadDashboard, notEnabled, planEdit, planRelink, putSiteDays,
@@ -296,7 +297,8 @@ export function usedMetrics(dashboard) {
     if (Array.isArray(value)) return value.forEach(v => walk(v, widget));
     if (!value || typeof value !== "object") return;
     for (const [k, v] of Object.entries(value)) {
-      if (METRIC_KEYS.has(k) && (typeof v === "string" || typeof v === "number")) add(v, widget);
+      if (k === "conditional") conditionMetrics(v).forEach(m => add(m, widget));
+      else if (METRIC_KEYS.has(k) && (typeof v === "string" || typeof v === "number")) add(v, widget);
       else if (METRIC_LISTS.has(k) && Array.isArray(v)) v.forEach(x => (typeof x === "string" || typeof x === "number") && add(x, widget));
       else walk(v, widget);
     }
@@ -511,7 +513,11 @@ const meterIds = value => Array.isArray(value) ? value.flatMap(meterIds) : value
 
 // Pair copied widgets with their source widgets (Zira keeps names and types) and plan the re-saves.
 // Only empty descriptions and the untouched source data source are changed, never later edits.
-export function planCopyFixes({ source, copy, deviceMapping }) {
+// Zira's Duplicate maps the metrics of series and filters but not of a widget's condition, so an untouched
+// condition is moved to the mapped metrics here.
+const conditionOf = w => w?.components?.[0]?.arguments?.[0]?.nextGenWidgetSettings?.conditional;
+const sameJson = (a, b) => fingerprint(a) === fingerprint(b);
+export function planCopyFixes({ source, copy, deviceMapping, metricMapping = {} }) {
   const first = String(source.devices?.[0]?.id ?? "");
   const onCopy = new Set((copy.devices ?? []).map(d => String(d.id)));
   const groups = new Map();
@@ -536,7 +542,10 @@ export function planCopyFixes({ source, copy, deviceMapping }) {
       const want = wants[i], current = argumentDevice(w), changes = {};
       if (!(w.description ?? "").trim() && want.description.trim()) changes.description = want.description;
       if (want.to != null && current === want.from && String(want.to) !== current) changes.device = { from: current, to: String(want.to) };
+      const condition = conditionOf(w), mapped = condition && g.source.some(x => conditionOf(x) && sameJson(conditionOf(x), condition)) ? remapCondition(condition, metricMapping) : condition;
+      if (condition && !sameJson(mapped, condition)) changes.condition = { from: conditionMetrics(condition), to: conditionMetrics(mapped) };
       if (!Object.keys(changes).length) return;
+      if (changes.condition) { w = structuredClone(w); w.components[0].arguments[0].nextGenWidgetSettings.conditional = mapped; }
       const entry = { widgetId: String(w.id), widget: String(w.name ?? ""), changes };
       const r = resaveBody(w, { description: changes.description ?? w.description ?? "", device: changes.device?.to ?? current });
       const s = r.body?.components?.[0]?.arguments?.[0]?.nextGenWidgetSettings;
@@ -710,7 +719,10 @@ export async function copyDashboard({
         const copied = (saved.devices ?? []).map(d => String(d.id)).filter(v => id(v));
         const schemas = await describeDevices(call, copied);
         const available = new Set([...schemas.values()].flatMap(d => schemaMetrics(d).map(m => m.id)));
-        orphaned = [...usedMetrics(saved)].filter(([m]) => !available.has(m)).map(([m, w]) => ({ metric: m, widgets: [...w] }));
+        // A condition still names the source's metrics here; the restore below moves it.
+        const restored = structuredClone(saved);
+        for (const w of restored.widgets ?? []) if (conditionOf(w)) w.components[0].arguments[0].nextGenWidgetSettings.conditional = remapCondition(conditionOf(w), metricMapping);
+        orphaned = [...usedMetrics(restored)].filter(([m]) => !available.has(m)).map(([m, w]) => ({ metric: m, widgets: [...w] }));
         if (orphaned.length) warnings.push(`${orphaned.length} metric(s) used by widgets are not on the copy's data sources; those widgets may show no data.`);
       }
       // Restore what Zira's Duplicate drops: widget descriptions and each chart's data source.
@@ -718,7 +730,7 @@ export async function copyDashboard({
       if (saved) {
         const copyDevices = (saved.devices ?? []).map(d => ({ id: String(d.id), name: String(d.name ?? "") }));
         const full = resolveCreated(sources, idMapping, copyDevices);
-        const plan = planCopyFixes({ source, copy: saved, deviceMapping: full });
+        const plan = planCopyFixes({ source, copy: saved, deviceMapping: full, metricMapping });
         widgetFixes = { ...await applyCopyFixes(call, copyId, plan.fixes), skipped: plan.skipped };
         if (!widgetFixes.complete)
           warnings.push(`Not every widget was restored (failed, not tried or unverified). Run fix-copy --copy-id ${copyId} with the same mapping to finish.`);
@@ -895,7 +907,8 @@ export async function fixCopy({
   if (outside.length) throw new Blocked("scope", `Some mapped data sources are not data sources of the copy ${copyId}`, { outside });
   const idMapping = Object.fromEntries(Object.entries(chosen).filter(([k]) => id(k)).map(([k, v]) => [k, v === null ? null : String(v)]));
   const full = resolveCreated(sources, idMapping, copyDevices);
-  const plan = planCopyFixes({ source, copy, deviceMapping: full });
+  const metricMapping = mapping?.metricMapping ?? {};
+  const plan = planCopyFixes({ source, copy, deviceMapping: full, metricMapping });
   const names = new Map([...sources, ...copyDevices].map(d => [d.id, d.name]));
   const label = v => v == null ? null : `${names.get(v) ?? "data source"} (${v})`;
   const url = link(profile, `/dashboards/${copyId}`);
@@ -903,9 +916,10 @@ export async function fixCopy({
     source: { id: dashboardId, name: String(source.name ?? ""), siteName: site.name },
     copy: { id: copyId, name: String(copy.name ?? ""), siteName: target.name, url },
     changes: plan.fixes.map(f => ({ widgetId: f.widgetId, widget: f.widget, ...(f.changes.description ? { description: f.changes.description } : {}),
-      ...(f.changes.device ? { device: `${label(f.changes.device.from)} → ${label(f.changes.device.to)}` } : {}) })),
+      ...(f.changes.device ? { device: `${label(f.changes.device.from)} → ${label(f.changes.device.to)}` } : {}),
+      ...(f.changes.condition ? { condition: `metric ${f.changes.condition.from.join(", ")} → ${f.changes.condition.to.join(", ")}` } : {}) })),
     ...(plan.skipped.length ? { skipped: plan.skipped.map(({ widgetId, widget, reason }) => ({ widgetId, widget, reason })) } : {}),
-    note: "Only empty descriptions and chart data sources still on the source's data source change; every other widget setting is saved back as Zira has it.",
+    note: "Only empty descriptions, chart data sources still on the source's data source and widget conditions still on the source's metrics change; every other widget setting is saved back as Zira has it.",
   };
   if (!apply) return { kind: "dashboard-copy-fix-draft", profile, preview, applied: false };
   if (!plan.fixes.length) return { kind: "dashboard-copy-fix", profile, applied: false, state: "nothing-to-do", url, preview };
@@ -915,7 +929,7 @@ export async function fixCopy({
     summary: { kind: "dashboard-copy-fix", dashboardId: copyId, siteId: target.id, widgets: plan.fixes.length },
     reconcile: async () => {
       const now = (await call("GET", `/dashboards/${copyId}`)).data ?? {};
-      return planCopyFixes({ source, copy: now, deviceMapping: full }).fixes.length ? null : { dashboardId: copyId };
+      return planCopyFixes({ source, copy: now, deviceMapping: full, metricMapping }).fixes.length ? null : { dashboardId: copyId };
     },
     run: async () => {
       const result = await applyCopyFixes(call, copyId, plan.fixes);
